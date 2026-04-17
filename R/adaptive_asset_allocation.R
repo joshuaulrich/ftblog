@@ -188,21 +188,21 @@ function(returns,
          n_assets = 5,
          n_days = 120,
          n_days_vol = 60,
-         momo_type = c("relative", "positive", "above average"))
+         momo_type = c("relative", "positive", "above average", "sharpe"))
 {
+    momo_type <- match.arg(momo_type)
+
     month_end_i <- endpoints(returns, "months")       # rebalance monthly
     month_end_i <- month_end_i[month_end_i > n_days]  # skip 'n_days'
     weights <- returns * NA                           # pre-allocate
-    momo_type <- match.arg(momo_type)
 
     # calculate portfolio components and weights using the prior 'n_days'
     for (i in month_end_i) {
         # total returns for each asset class over the prior 'n_days'
         n_day_returns <- returns[(i - n_days):i, ]
-        momentum_returns <- apply(1 + n_day_returns, 2, prod) - 1
         weights[i, ] <- 0
 
-        top_cols <- .find_top_momo_columns(momentum_returns, n_assets, momo_type)
+        top_cols <- .find_top_momo_columns(n_day_returns, n_assets, momo_type)
 
         if (length(top_cols) >= 2) {
             weights[i, top_cols] <-
@@ -225,20 +225,20 @@ portf_return_momo <-
 function(returns,
          n_assets = 5,
          n_days = 120,
-         momo_type = c("relative", "positive", "above average"))
+         momo_type = c("relative", "positive", "above average", "sharpe"))
 {
+    momo_type <- match.arg(momo_type)
+
     month_end_i <- endpoints(returns, "months")       # rebalance monthly
     month_end_i <- month_end_i[month_end_i > n_days]  # skip 'n_days'
     weights <- returns * NA                           # pre-allocate
-    momo_type <- match.arg(momo_type)
 
     # calculate portfolio components and weights using the prior 'n_days'
     for (i in month_end_i) {
         # total returns for each asset class over the prior 'n_days'
         n_day_returns <- returns[(i - n_days):i, ]
-        momentum_returns <- apply(1 + n_day_returns, 2, prod) - 1
 
-        top_cols <- .find_top_momo_columns(momentum_returns, n_assets, momo_type)
+        top_cols <- .find_top_momo_columns(n_day_returns, n_assets, momo_type)
 
         # set all weights to 0, then equal-risk-weight the top 'n_assets'
         weights[i, ] <- 0
@@ -261,20 +261,20 @@ function(returns,
          n_assets = 5,
          n_days = 120,
          n_days_vol = 60,
-         momo_type = c("relative", "positive", "above average"))
+         momo_type = c("relative", "positive", "above average", "sharpe"))
 {
+    momo_type <- match.arg(momo_type)
+
     month_end_i <- endpoints(returns, "months")       # rebalance monthly
     month_end_i <- month_end_i[month_end_i > n_days]  # skip 'n_days'
     weights <- returns * NA                           # pre-allocate
-    momo_type <- match.arg(momo_type)
 
     # calculate portfolio components and weights using the prior 'n_days'
     for (i in month_end_i) {
         n_day_returns <- returns[(i - n_days):i, ]
-        momentum_returns <- apply(1 + n_day_returns, 2, prod) - 1
         weights[i, ] <- 0
 
-        top_cols <- .find_top_momo_columns(momentum_returns, n_assets, momo_type)
+        top_cols <- .find_top_momo_columns(n_day_returns, n_assets, momo_type)
 
         if (length(top_cols) >= 2) {
             weights[i, top_cols] <-
@@ -298,20 +298,20 @@ function(returns,
          n_assets = 5,
          n_days = 120,
          n_days_vol = 60,
-         momo_type = c("relative", "positive", "above average"))
+         momo_type = c("relative", "positive", "above average", "sharpe"))
 {
+    momo_type <- match.arg(momo_type)
+
     month_end_i <- endpoints(returns, "months")       # rebalance monthly
     month_end_i <- month_end_i[month_end_i > n_days]  # skip 'n_days'
     weights <- returns * NA                           # pre-allocate
-    momo_type <- match.arg(momo_type)
 
     # calculate portfolio components and weights using the prior 'n_days'
     for (i in month_end_i) {
         n_day_returns <- returns[(i - n_days):i, ]
-        momentum_returns <- apply(1 + n_day_returns, 2, prod) - 1
         weights[i, ] <- 0
 
-        top_cols <- .find_top_momo_columns(momentum_returns, n_assets, momo_type)
+        top_cols <- .find_top_momo_columns(n_day_returns, n_assets, momo_type)
 
         if (length(top_cols) >= 2) {
             weights[i, top_cols] <-
@@ -332,21 +332,28 @@ function(returns,
 .find_top_momo_columns <-
 function(returns,
          n_assets = 5,
-         type = c("relative", "positive", "above average"))
+         type = c("relative", "positive", "above average", "sharpe"))
 {
     type <- match.arg(type)
 
+    if (type == "sharpe") {
+        momo <- apply(returns, 2, function(x) { mean(x) / sd(x) })
+    } else {
+        momo <- apply(1+returns, 2, prod) - 1
+    }
+
     include_cols <- switch(type,
-        "relative"      = rep(TRUE, length(returns)),
-        "positive"      = returns > 0,
-        "above average" = returns > mean(returns, na.rm = TRUE))
+                           "relative"      = rep(TRUE, length(momo)),
+                           "positive"      = momo > 0,
+                           "above average" = momo > mean(momo, na.rm = TRUE),
+                           "sharpe"        = momo > 0)
 
     which_cols <- which(include_cols)
 
     if (length(which_cols) > 0) {
         # at least 1 column meets the 'type' criteria
         # rank returns from highest to lowest
-        momo_rank <- order(returns, decreasing = TRUE)
+        momo_rank <- order(momo, decreasing = TRUE)
         # which columns have the highest rank and meet the 'type' criteria?
         top_cols <- momo_rank[momo_rank %in% which_cols]
         # keep the top 'n_assets'

@@ -15,14 +15,14 @@ portf_return_momo_equal_risk(
   n_assets = 5,
   n_days = 120,
   n_days_vol = 60,
-  momo_type = c("relative", "positive", "above average")
+  momo_type = c("relative", "positive", "above average", "sharpe")
 )
 
 portf_return_momo(
   returns,
   n_assets = 5,
   n_days = 120,
-  momo_type = c("relative", "positive", "above average")
+  momo_type = c("relative", "positive", "above average", "sharpe")
 )
 
 portf_return_momo_min_var(
@@ -30,7 +30,7 @@ portf_return_momo_min_var(
   n_assets = 5,
   n_days = 120,
   n_days_vol = 60,
-  momo_type = c("relative", "positive", "above average")
+  momo_type = c("relative", "positive", "above average", "sharpe")
 )
 
 portf_return_momo_efficient(
@@ -38,7 +38,7 @@ portf_return_momo_efficient(
   n_assets = 5,
   n_days = 120,
   n_days_vol = 60,
-  momo_type = c("relative", "positive", "above average")
+  momo_type = c("relative", "positive", "above average", "sharpe")
 )
 }
 \arguments{
