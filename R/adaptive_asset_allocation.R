@@ -148,11 +148,24 @@ function(returns,
 #'   }
 #' }
 #'
+#' The `scale_exposure` argument controls the portfolio exposure when fewer
+#' than `n_assets` assets meet the `momo_type` criteria. When `FALSE` (the
+#' default), the qualifying assets are fully invested, and the portfolio is
+#' not invested when fewer than 2 assets qualify (1 if `n_assets = 1`).
+#' When `TRUE`, each of the `n_assets` positions is `1 / n_assets` of the
+#' portfolio. The weights of the `k` qualifying assets are multiplied by
+#' `k / n_assets`, so a single qualifying asset is held at `1 / n_assets`.
+#' The remaining weight is not invested. `scale_exposure` has no effect
+#' when `n_assets` assets qualify, which is always the case for
+#' `momo_type = "relative"` when `returns` has at least `n_assets` columns.
+#'
 #' @param returns An xts object containing returns for two or more assets.
 #' @param n_assets Number of highest momentum assets in the portfolio.
 #' @param n_days Number of days of returns to use in the portfolio estimation.
 #' @param n_days_vol Number of days to use in the covariance matrix calculation.
 #' @param momo_type Type of momentum to use. See Details.
+#' @param scale_exposure Scale the portfolio exposure by the fraction of
+#'     `n_assets` that meet the `momo_type` criteria. See Details.
 #'
 #' @return An xts object containing the portfolio return for each day in
 #'     `returns`.
@@ -178,11 +191,15 @@ function(returns,
          n_assets = 5,
          n_days = 120,
          n_days_vol = 60,
-         momo_type = c("relative", "positive", "above average", "sharpe"))
+         momo_type = c("relative", "positive", "above average", "sharpe"),
+         scale_exposure = FALSE)
 {
     momo_type <- match.arg(momo_type)
+    .check_flag(scale_exposure)
     optim_fun <- function(r) portf_wts_equal_risk(r, n_days_vol)
-    wts_fun <- function(r) .momo_weights(r, n_assets, momo_type, optim_fun)
+    wts_fun <- function(r) {
+        .momo_weights(r, n_assets, momo_type, optim_fun, scale_exposure)
+    }
 
     weights <- .month_end_weights(returns, n_days, wts_fun)
     return(.weights_to_return(returns, weights, "R_momo_eq_risk"))
@@ -193,14 +210,14 @@ portf_return_momo <-
 function(returns,
          n_assets = 5,
          n_days = 120,
-         momo_type = c("relative", "positive", "above average", "sharpe"))
+         momo_type = c("relative", "positive", "above average", "sharpe"),
+         scale_exposure = FALSE)
 {
     momo_type <- match.arg(momo_type)
-    # equal weight the top 'n_assets'; note this uses 1 / n_assets even
-    # when fewer than 'n_assets' meet the 'momo_type' criteria
-    equal_fun <- function(r) rep(1 / n_assets, ncol(r))
+    .check_flag(scale_exposure)
+    equal_fun <- function(r) rep(1 / ncol(r), ncol(r))
     wts_fun <- function(r) {
-        .momo_weights(r, n_assets, momo_type, equal_fun, min_assets = 1L)
+        .momo_weights(r, n_assets, momo_type, equal_fun, scale_exposure)
     }
 
     weights <- .month_end_weights(returns, n_days, wts_fun)
@@ -213,11 +230,15 @@ function(returns,
          n_assets = 5,
          n_days = 120,
          n_days_vol = 60,
-         momo_type = c("relative", "positive", "above average", "sharpe"))
+         momo_type = c("relative", "positive", "above average", "sharpe"),
+         scale_exposure = FALSE)
 {
     momo_type <- match.arg(momo_type)
+    .check_flag(scale_exposure)
     optim_fun <- function(r) portf_wts_min_var(r, n_days_vol)
-    wts_fun <- function(r) .momo_weights(r, n_assets, momo_type, optim_fun)
+    wts_fun <- function(r) {
+        .momo_weights(r, n_assets, momo_type, optim_fun, scale_exposure)
+    }
 
     weights <- .month_end_weights(returns, n_days, wts_fun)
     return(.weights_to_return(returns, weights, "R_momo_min_var"))
@@ -229,11 +250,15 @@ function(returns,
          n_assets = 5,
          n_days = 120,
          n_days_vol = 60,
-         momo_type = c("relative", "positive", "above average", "sharpe"))
+         momo_type = c("relative", "positive", "above average", "sharpe"),
+         scale_exposure = FALSE)
 {
     momo_type <- match.arg(momo_type)
+    .check_flag(scale_exposure)
     optim_fun <- function(r) portf_wts_efficient(r, n_days_vol)
-    wts_fun <- function(r) .momo_weights(r, n_assets, momo_type, optim_fun)
+    wts_fun <- function(r) {
+        .momo_weights(r, n_assets, momo_type, optim_fun, scale_exposure)
+    }
 
     weights <- .month_end_weights(returns, n_days, wts_fun)
     return(.weights_to_return(returns, weights, "R_momo_efficient"))
@@ -277,24 +302,47 @@ function(returns,
 }
 
 # Weights for the top 'n_assets' by 'momo_type' momentum over
-# 'n_day_returns'. 'wts_fun' takes the returns of the top columns and
-# returns their weights. All weights are zero when fewer than
-# 'min_assets' columns meet the 'momo_type' criteria.
+# 'n_day_returns'. 'wts_fun' takes the returns of 2 or more top columns
+# and returns their weights, which sum to 1. A single top column gets a
+# weight of 1.
+#
+# When 'scale_exposure' is FALSE, the top columns are fully invested and
+# all weights are zero when fewer than 2 columns (1 if 'n_assets' is 1)
+# meet the 'momo_type' criteria. When TRUE, the weights of the 'n_top'
+# top columns are multiplied by 'n_top / n_assets'.
 .momo_weights <-
 function(n_day_returns,
          n_assets,
          momo_type,
          wts_fun,
-         min_assets = 2L)
+         scale_exposure = FALSE)
 {
     top_cols <- .find_top_momo_columns(n_day_returns, n_assets, momo_type)
+    n_top <- length(top_cols)
+    min_assets <- if (scale_exposure) 1L else min(2L, n_assets)
 
     weights <- numeric(ncol(n_day_returns))
-    if (length(top_cols) >= min_assets) {
-        weights[top_cols] <- wts_fun(n_day_returns[, top_cols])
+    if (n_top >= min_assets && n_top > 0L) {
+        if (n_top == 1L) {
+            top_weights <- 1
+        } else {
+            top_weights <- wts_fun(n_day_returns[, top_cols])
+        }
+        exposure <- if (scale_exposure) n_top / n_assets else 1
+        weights[top_cols] <- top_weights * exposure
     }
 
     return(weights)
+}
+
+.check_flag <-
+function(x)
+{
+    if (!(isTRUE(x) || isFALSE(x))) {
+        stop(sQuote(deparse(substitute(x))), " must be TRUE or FALSE",
+             call. = FALSE)
+    }
+    invisible(x)
 }
 
 .find_top_momo_columns <-

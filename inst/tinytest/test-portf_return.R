@@ -93,14 +93,30 @@ function(r, rebal_wts, name, info)
 ### portf_return_momo #################################################
 
 for (type in names(top3)) {
+    # unscaled: 2 or more qualifying assets share 100% equally, and fewer
+    # than 2 means all weights are zero
+    rebal <- t(vapply(top3[[type]], function(cols) {
+        w <- numeric(ncol(x))
+        if (length(cols) >= 2L) {
+            w[cols] <- 1 / length(cols)
+        }
+        w
+    }, numeric(ncol(x))))
+
+    r <- portf_return_momo(x, n_assets = 3, n_days = n_days, momo_type = type)
+    check_portf_return(r, rebal, "R_momo", info = paste("momo:", type))
+
+    # scaled: each qualifying asset gets 1 / n_assets
     rebal <- t(vapply(top3[[type]], function(cols) {
         w <- numeric(ncol(x))
         w[cols] <- 1 / 3
         w
     }, numeric(ncol(x))))
 
-    r <- portf_return_momo(x, n_assets = 3, n_days = n_days, momo_type = type)
-    check_portf_return(r, rebal, "R_momo", info = paste("momo:", type))
+    r <- portf_return_momo(x, n_assets = 3, n_days = n_days, momo_type = type,
+                           scale_exposure = TRUE)
+    check_portf_return(r, rebal, "R_momo",
+                       info = paste("momo scaled:", type))
 }
 
 # default momo_type is "relative"
@@ -108,10 +124,21 @@ expect_identical(portf_return_momo(x, n_assets = 3, n_days = n_days),
                  portf_return_momo(x, n_assets = 3, n_days = n_days,
                                    momo_type = "relative"))
 
-# fewer than 'n_assets' qualify: each still gets 1 / n_assets, and a single
-# qualifying asset is held
-r <- portf_return_momo(x, n_assets = 3, n_days = n_days, momo_type = "positive")
+# default scale_exposure is FALSE
+expect_identical(portf_return_momo(x, n_assets = 3, n_days = n_days,
+                                   momo_type = "positive"),
+                 portf_return_momo(x, n_assets = 3, n_days = n_days,
+                                   momo_type = "positive",
+                                   scale_exposure = FALSE))
+
+# a single qualifying asset is held at 1 / n_assets when scaled, and not
+# held at all when unscaled
+r <- portf_return_momo(x, n_assets = 3, n_days = n_days,
+                       momo_type = "positive", scale_exposure = TRUE)
 expect_equal(as.vector(coredata(attr(r, "last_weights"))), c(0, 0, 1/3, 0))
+r <- portf_return_momo(x, n_assets = 3, n_days = n_days,
+                       momo_type = "positive")
+expect_equal(as.vector(coredata(attr(r, "last_weights"))), c(0, 0, 0, 0))
 
 
 ### momo + optimizer variants #########################################
@@ -129,10 +156,10 @@ for (spec in optim_specs) {
         next
     }
     for (type in names(top3)) {
+        # unscaled: fewer than 2 qualifying assets means all weights are zero
         rebal <- t(vapply(seq_along(month_ends), function(j) {
             cols <- top3[[type]][[j]]
             w <- numeric(ncol(x))
-            # fewer than 2 qualifying assets means all weights are zero
             if (length(cols) >= 2L) {
                 w[cols] <- spec$wts(est_window(month_ends[j], cols), n_days_vol)
             }
@@ -143,7 +170,80 @@ for (spec in optim_specs) {
                       n_days_vol = n_days_vol, momo_type = type)
         check_portf_return(r, rebal, spec$name,
                            info = paste0(spec$name, ": ", type))
+
+        # scaled: the optimizer weights of 'k' qualifying assets sum to
+        # k / n_assets, and a single qualifying asset gets 1 / n_assets
+        rebal <- t(vapply(seq_along(month_ends), function(j) {
+            cols <- top3[[type]][[j]]
+            w <- numeric(ncol(x))
+            if (length(cols) >= 2L) {
+                w[cols] <- spec$wts(est_window(month_ends[j], cols), n_days_vol)
+                w <- w * length(cols) / 3
+            } else if (length(cols) == 1L) {
+                w[cols] <- 1 / 3
+            }
+            w
+        }, numeric(ncol(x))))
+
+        r <- spec$fun(x, n_assets = 3, n_days = n_days,
+                      n_days_vol = n_days_vol, momo_type = type,
+                      scale_exposure = TRUE)
+        check_portf_return(r, rebal, spec$name,
+                           info = paste0(spec$name, " scaled: ", type))
     }
+}
+
+
+### exposure by number of qualifying assets ##########################
+#
+# Total weight held after each rebalance, for n_assets = 3. The number of
+# qualifying assets at each month-end is in the table at the top. These
+# don't depend on the weighting scheme, so portf_return_momo is enough.
+
+exposure <- list(
+    #                  unscaled         scaled
+    "relative"      = list(c(1, 1, 1, 1), c(1,   1,   1,   1)),
+    "positive"      = list(c(1, 1, 0, 0), c(1,   1,   1/3, 1/3)),
+    "above average" = list(c(1, 1, 0, 0), c(2/3, 2/3, 1/3, 1/3)),
+    "sharpe"        = list(c(1, 1, 0, 0), c(1,   1,   1/3, 1/3)))
+
+# weights from the first 3 month-ends are held on the following row; the
+# last month-end's weights are only in 'last_weights'
+held_exposure <-
+function(r)
+{
+    w <- coredata(attr(r, "weights"))
+    held <- rowSums(w)[month_ends[-length(month_ends)] + 1L]
+    unname(c(held, sum(attr(r, "last_weights"))))
+}
+
+for (type in names(exposure)) {
+    r <- portf_return_momo(x, n_assets = 3, n_days = n_days,
+                           momo_type = type)
+    expect_equal(held_exposure(r), exposure[[type]][[1L]],
+                 info = paste("exposure:", type))
+
+    r <- portf_return_momo(x, n_assets = 3, n_days = n_days,
+                           momo_type = type, scale_exposure = TRUE)
+    expect_equal(held_exposure(r), exposure[[type]][[2L]],
+                 info = paste("exposure scaled:", type))
+}
+
+# n_assets larger than the number of columns: all 4 qualify, so scaled
+# exposure is 4 / 5
+r <- portf_return_momo(x, n_assets = 5, n_days = n_days,
+                       scale_exposure = TRUE)
+expect_equal(held_exposure(r), rep(4/5, 4L))
+r <- portf_return_momo(x, n_assets = 5, n_days = n_days)
+expect_equal(held_exposure(r), rep(1, 4L))
+
+# n_assets = 1 holds the single top asset with or without scaling
+r <- portf_return_momo(x, n_assets = 1, n_days = n_days)
+expect_equal(held_exposure(r), rep(1, 4L))
+if (requireNamespace("FRAPO", quietly = TRUE)) {
+    r <- portf_return_momo_equal_risk(x, n_assets = 1, n_days = n_days,
+                                      n_days_vol = n_days_vol)
+    expect_equal(held_exposure(r), rep(1, 4L))
 }
 
 
@@ -244,3 +344,17 @@ for (f in list(portf_return_momo, portf_return_momo_equal_risk,
                portf_return_momo_min_var, portf_return_momo_efficient)) {
     expect_identical(eval(formals(f)$momo_type), momo_types)
 }
+
+
+### invalid scale_exposure ############################################
+
+expect_error(portf_return_momo(x, scale_exposure = NA), "TRUE or FALSE")
+expect_error(portf_return_momo(x, scale_exposure = "yes"), "TRUE or FALSE")
+expect_error(portf_return_momo(x, scale_exposure = c(TRUE, FALSE)),
+             "TRUE or FALSE")
+expect_error(portf_return_momo_equal_risk(x, scale_exposure = 1),
+             "TRUE or FALSE")
+expect_error(portf_return_momo_min_var(x, scale_exposure = NULL),
+             "TRUE or FALSE")
+expect_error(portf_return_momo_efficient(x, scale_exposure = NA),
+             "TRUE or FALSE")

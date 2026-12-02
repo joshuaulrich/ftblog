@@ -15,14 +15,16 @@ portf_return_momo_equal_risk(
   n_assets = 5,
   n_days = 120,
   n_days_vol = 60,
-  momo_type = c("relative", "positive", "above average", "sharpe")
+  momo_type = c("relative", "positive", "above average", "sharpe"),
+  scale_exposure = FALSE
 )
 
 portf_return_momo(
   returns,
   n_assets = 5,
   n_days = 120,
-  momo_type = c("relative", "positive", "above average", "sharpe")
+  momo_type = c("relative", "positive", "above average", "sharpe"),
+  scale_exposure = FALSE
 )
 
 portf_return_momo_min_var(
@@ -30,7 +32,8 @@ portf_return_momo_min_var(
   n_assets = 5,
   n_days = 120,
   n_days_vol = 60,
-  momo_type = c("relative", "positive", "above average", "sharpe")
+  momo_type = c("relative", "positive", "above average", "sharpe"),
+  scale_exposure = FALSE
 )
 
 portf_return_momo_efficient(
@@ -38,7 +41,8 @@ portf_return_momo_efficient(
   n_assets = 5,
   n_days = 120,
   n_days_vol = 60,
-  momo_type = c("relative", "positive", "above average", "sharpe")
+  momo_type = c("relative", "positive", "above average", "sharpe"),
+  scale_exposure = FALSE
 )
 }
 \arguments{
@@ -51,6 +55,9 @@ portf_return_momo_efficient(
 \item{n_assets}{Number of highest momentum assets in the portfolio.}
 
 \item{momo_type}{Type of momentum to use. See Details.}
+
+\item{scale_exposure}{Scale the portfolio exposure by the fraction of
+\code{n_assets} that meet the \code{momo_type} criteria. See Details.}
 }
 \value{
 An xts object containing the portfolio return for each day in
@@ -103,6 +110,17 @@ of mean daily return to its standard deviation over the past
 \code{n_days}. Assets with a ratio of zero or less are excluded.
 }
 }
+
+The \code{scale_exposure} argument controls the portfolio exposure when fewer
+than \code{n_assets} assets meet the \code{momo_type} criteria. When \code{FALSE} (the
+default), the qualifying assets are fully invested, and the portfolio is
+not invested when fewer than 2 assets qualify (1 if \code{n_assets = 1}).
+When \code{TRUE}, each of the \code{n_assets} positions is \code{1 / n_assets} of the
+portfolio. The weights of the \code{k} qualifying assets are multiplied by
+\code{k / n_assets}, so a single qualifying asset is held at \code{1 / n_assets}.
+The remaining weight is not invested. \code{scale_exposure} has no effect
+when \code{n_assets} assets qualify, which is always the case for
+\code{momo_type = "relative"} when \code{returns} has at least \code{n_assets} columns.
 }
 \author{
 Joshua Ulrich
