@@ -162,24 +162,10 @@ function(returns,
          n_days = 120,
          n_days_vol = 60)
 {
-    month_end_i <- endpoints(returns, "months")       # rebalance monthly
-    month_end_i <- month_end_i[month_end_i > n_days]  # skip 'n_days'
-    weights <- returns * NA                           # pre-allocate
+    wts_fun <- function(r) portf_wts_equal_risk(r, n_days_vol)
 
-    # calculate portfolio weights using the prior 'n_days'
-    for (i in month_end_i) {
-        n_day_returns <- returns[(i - n_days):i, ]
-        weights[i,] <- portf_wts_equal_risk(n_day_returns, n_days_vol)
-    }
-
-    last_weights <- last(weights)
-    weights <- lag(weights)      # use prior month-end weights
-    weights <- na.locf(weights)  # fill weights for all days
-
-    Rp <- xts(rowSums(returns * weights), index(returns),
-              weights = weights, last_weights = last_weights)
-    colnames(Rp) <- "R_eq_risk"
-    return(Rp)
+    weights <- .month_end_weights(returns, n_days, wts_fun)
+    return(.weights_to_return(returns, weights, "R_eq_risk"))
 }
 
 #' @rdname portfolio_returns
@@ -191,33 +177,11 @@ function(returns,
          momo_type = c("relative", "positive", "above average", "sharpe"))
 {
     momo_type <- match.arg(momo_type)
+    optim_fun <- function(r) portf_wts_equal_risk(r, n_days_vol)
+    wts_fun <- function(r) .momo_weights(r, n_assets, momo_type, optim_fun)
 
-    month_end_i <- endpoints(returns, "months")       # rebalance monthly
-    month_end_i <- month_end_i[month_end_i > n_days]  # skip 'n_days'
-    weights <- returns * NA                           # pre-allocate
-
-    # calculate portfolio components and weights using the prior 'n_days'
-    for (i in month_end_i) {
-        # total returns for each asset class over the prior 'n_days'
-        n_day_returns <- returns[(i - n_days):i, ]
-        weights[i, ] <- 0
-
-        top_cols <- .find_top_momo_columns(n_day_returns, n_assets, momo_type)
-
-        if (length(top_cols) >= 2) {
-            weights[i, top_cols] <-
-                portf_wts_equal_risk(n_day_returns[, top_cols], n_days_vol)
-        }
-    }
-
-    last_weights <- last(weights)
-    weights <- lag(weights)      # use prior month-end weights
-    weights <- na.locf(weights)  # fill weights for all days
-
-    Rp <- xts(rowSums(returns * weights), index(returns),
-              weights = weights, last_weights = last_weights)
-    colnames(Rp) <- "R_momo_eq_risk"
-    return(Rp)
+    weights <- .month_end_weights(returns, n_days, wts_fun)
+    return(.weights_to_return(returns, weights, "R_momo_eq_risk"))
 }
 
 #' @rdname portfolio_returns
@@ -228,31 +192,15 @@ function(returns,
          momo_type = c("relative", "positive", "above average", "sharpe"))
 {
     momo_type <- match.arg(momo_type)
-
-    month_end_i <- endpoints(returns, "months")       # rebalance monthly
-    month_end_i <- month_end_i[month_end_i > n_days]  # skip 'n_days'
-    weights <- returns * NA                           # pre-allocate
-
-    # calculate portfolio components and weights using the prior 'n_days'
-    for (i in month_end_i) {
-        # total returns for each asset class over the prior 'n_days'
-        n_day_returns <- returns[(i - n_days):i, ]
-
-        top_cols <- .find_top_momo_columns(n_day_returns, n_assets, momo_type)
-
-        # set all weights to 0, then equal-risk-weight the top 'n_assets'
-        weights[i, ] <- 0
-        weights[i, top_cols] <- 1 / n_assets
+    # equal weight the top 'n_assets'; note this uses 1 / n_assets even
+    # when fewer than 'n_assets' meet the 'momo_type' criteria
+    equal_fun <- function(r) rep(1 / n_assets, ncol(r))
+    wts_fun <- function(r) {
+        .momo_weights(r, n_assets, momo_type, equal_fun, min_assets = 1L)
     }
 
-    last_weights <- last(weights)
-    weights <- lag(weights)      # use prior month-end weights
-    weights <- na.locf(weights)  # fill weights for all days
-
-    Rp <- xts(rowSums(returns * weights), index(returns),
-              weights = weights, last_weights = last_weights)
-    colnames(Rp) <- "R_momo"
-    return(Rp)
+    weights <- .month_end_weights(returns, n_days, wts_fun)
+    return(.weights_to_return(returns, weights, "R_momo"))
 }
 
 #' @rdname portfolio_returns
@@ -264,32 +212,11 @@ function(returns,
          momo_type = c("relative", "positive", "above average", "sharpe"))
 {
     momo_type <- match.arg(momo_type)
+    optim_fun <- function(r) portf_wts_min_var(r, n_days_vol)
+    wts_fun <- function(r) .momo_weights(r, n_assets, momo_type, optim_fun)
 
-    month_end_i <- endpoints(returns, "months")       # rebalance monthly
-    month_end_i <- month_end_i[month_end_i > n_days]  # skip 'n_days'
-    weights <- returns * NA                           # pre-allocate
-
-    # calculate portfolio components and weights using the prior 'n_days'
-    for (i in month_end_i) {
-        n_day_returns <- returns[(i - n_days):i, ]
-        weights[i, ] <- 0
-
-        top_cols <- .find_top_momo_columns(n_day_returns, n_assets, momo_type)
-
-        if (length(top_cols) >= 2) {
-            weights[i, top_cols] <-
-                portf_wts_min_var(n_day_returns[, top_cols], n_days_vol)
-        }
-    }
-
-    last_weights <- last(weights)
-    weights <- lag(weights)      # use prior month-end weights
-    weights <- na.locf(weights)  # fill weights for all days
-
-    Rp <- xts(rowSums(returns * weights), index(returns),
-              weights = weights, last_weights = last_weights)
-    colnames(Rp) <- "R_momo_min_var"
-    return(Rp)
+    weights <- .month_end_weights(returns, n_days, wts_fun)
+    return(.weights_to_return(returns, weights, "R_momo_min_var"))
 }
 
 #' @rdname portfolio_returns
@@ -301,32 +228,69 @@ function(returns,
          momo_type = c("relative", "positive", "above average", "sharpe"))
 {
     momo_type <- match.arg(momo_type)
+    optim_fun <- function(r) portf_wts_efficient(r, n_days_vol)
+    wts_fun <- function(r) .momo_weights(r, n_assets, momo_type, optim_fun)
 
+    weights <- .month_end_weights(returns, n_days, wts_fun)
+    return(.weights_to_return(returns, weights, "R_momo_efficient"))
+}
+
+# Estimate weights at each month-end after the first 'n_days' rows.
+# 'wts_fun' takes the prior 'n_days' + 1 rows of 'returns' and returns a
+# weight for each column. All other rows are NA.
+.month_end_weights <-
+function(returns,
+         n_days,
+         wts_fun)
+{
     month_end_i <- endpoints(returns, "months")       # rebalance monthly
     month_end_i <- month_end_i[month_end_i > n_days]  # skip 'n_days'
     weights <- returns * NA                           # pre-allocate
 
-    # calculate portfolio components and weights using the prior 'n_days'
+    # calculate portfolio weights using the prior 'n_days'
     for (i in month_end_i) {
-        n_day_returns <- returns[(i - n_days):i, ]
-        weights[i, ] <- 0
-
-        top_cols <- .find_top_momo_columns(n_day_returns, n_assets, momo_type)
-
-        if (length(top_cols) >= 2) {
-            weights[i, top_cols] <-
-                portf_wts_efficient(n_day_returns[, top_cols], n_days_vol)
-        }
+        weights[i, ] <- wts_fun(returns[(i - n_days):i, ])
     }
 
+    return(weights)
+}
+
+# Apply each set of month-end weights to the following month's returns.
+# The un-lagged final weights are kept as the 'last_weights' attribute.
+.weights_to_return <-
+function(returns,
+         weights,
+         name)
+{
     last_weights <- last(weights)
     weights <- lag(weights)      # use prior month-end weights
     weights <- na.locf(weights)  # fill weights for all days
 
     Rp <- xts(rowSums(returns * weights), index(returns),
               weights = weights, last_weights = last_weights)
-    colnames(Rp) <- "R_momo_efficient"
+    colnames(Rp) <- name
     return(Rp)
+}
+
+# Weights for the top 'n_assets' by 'momo_type' momentum over
+# 'n_day_returns'. 'wts_fun' takes the returns of the top columns and
+# returns their weights. All weights are zero when fewer than
+# 'min_assets' columns meet the 'momo_type' criteria.
+.momo_weights <-
+function(n_day_returns,
+         n_assets,
+         momo_type,
+         wts_fun,
+         min_assets = 2L)
+{
+    top_cols <- .find_top_momo_columns(n_day_returns, n_assets, momo_type)
+
+    weights <- numeric(ncol(n_day_returns))
+    if (length(top_cols) >= min_assets) {
+        weights[top_cols] <- wts_fun(n_day_returns[, top_cols])
+    }
+
+    return(weights)
 }
 
 .find_top_momo_columns <-
