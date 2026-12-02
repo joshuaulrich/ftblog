@@ -8,14 +8,16 @@ update_aaa_returns(aaa_returns, src = "tiingo")
 }
 \arguments{
 \item{aaa_returns}{The xts object returned by \code{data(aaa_returns)}}
+
+\item{src}{Data source passed to \code{quantmod::getSymbols()}.}
 }
 \value{
 The \code{aaa_returns} object with returns to the most current date.
 }
 \description{
 This function takes the data set returned by \code{data(aaa_returns)} as input,
-pulls data from 2024 to present, calculates returns of the new data, and
-appends the new returns to the original data.
+pulls data from the last date in \code{aaa_returns} to present, calculates
+returns of the new data, and appends the new returns to the original data.
 }
 \author{
 Joshua Ulrich
