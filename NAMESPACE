@@ -3,7 +3,8 @@
 importFrom(stats,
     cov,
     lag,
-    na.omit)
+    na.omit,
+    sd)
 
 importFrom(utils,
     capture.output,

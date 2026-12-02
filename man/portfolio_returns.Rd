@@ -98,6 +98,10 @@ momentum. Assets with negative momentum are excluded.
 \item{above average}{use the top \code{n_assets} with the highest above-average
 momentum. Assets with below average momentum are excluded.
 }
+\item{sharpe}{use the top \code{n_assets} with the highest \emph{positive} ratio
+of mean daily return to its standard deviation over the past
+\code{n_days}. Assets with a ratio of zero or less are excluded.
+}
 }
 }
 \author{

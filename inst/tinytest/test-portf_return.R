@@ -13,11 +13,14 @@
 # well-conditioned. The drifts dominate, so the momentum rankings of each
 # (n_days + 1)-row estimation window are:
 #
-#   month-end  window    relative   positive   above average
-#          60   20:60    A B D C    A B D      A B
-#          91   51:91    C B D A    C B D      C B
-#         121   81:121   C D B A    C          C
-#         152  112:152   C D B A    C          C
+#   month-end  window    relative   positive   above average   sharpe
+#          60   20:60    A B D C    A B D      A B             A B D
+#          91   51:91    C B D A    C B D      C B             C B D
+#         121   81:121   C D B A    C          C               C
+#         152  112:152   C D B A    C          C               C
+#
+# The Sharpe ranking matches total return here, so a separate section
+# below checks a case where they differ.
 
 n_obs <- 152L
 idx <- as.Date("2024-01-01") + seq_len(n_obs) - 1L
@@ -39,7 +42,8 @@ top3 <- list(
     "relative"      = list(c(1L, 2L, 4L), c(3L, 2L, 4L),
                            c(3L, 4L, 2L), c(3L, 4L, 2L)),
     "positive"      = list(c(1L, 2L, 4L), c(3L, 2L, 4L), 3L, 3L),
-    "above average" = list(c(1L, 2L), c(3L, 2L), 3L, 3L))
+    "above average" = list(c(1L, 2L), c(3L, 2L), 3L, 3L),
+    "sharpe"        = list(c(1L, 2L, 4L), c(3L, 2L, 4L), 3L, 3L))
 
 
 ### helpers ###########################################################
@@ -175,6 +179,23 @@ spikes[61L, "Y"] <- -0.5
 
 r <- portf_return_momo(spikes, n_assets = 2, n_days = n_days)
 expect_equal(unname(coredata(attr(r, "weights"))[61L, ]), c(0.5, 0.5, 0))
+
+
+### sharpe ranks by mean / sd, not total return ######################
+#
+# Over rows 20:60, X alternates +3% and -2% (total return 0.24, Sharpe
+# 0.22) and Y alternates 0.11% and 0.09% (total return 0.04, Sharpe 9.9).
+
+even <- t_obs %% 2L == 0L
+xy <- xts(cbind(X = ifelse(even, 0.03, -0.02),
+                Y = 0.001 + ifelse(even, 0.0001, -0.0001)), idx)
+
+r <- portf_return_momo(xy, n_assets = 1, n_days = n_days,
+                       momo_type = "relative")
+expect_equal(unname(coredata(attr(r, "weights"))[61L, ]), c(1, 0))
+r <- portf_return_momo(xy, n_assets = 1, n_days = n_days,
+                       momo_type = "sharpe")
+expect_equal(unname(coredata(attr(r, "weights"))[61L, ]), c(0, 1))
 
 
 ### first rebalance must be after 'n_days' rows #######################

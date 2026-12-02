@@ -142,6 +142,10 @@ function(returns,
 #'   \item{above average}{use the top `n_assets` with the highest above-average
 #'     momentum. Assets with below average momentum are excluded.
 #'   }
+#'   \item{sharpe}{use the top `n_assets` with the highest _positive_ ratio
+#'     of mean daily return to its standard deviation over the past
+#'     `n_days`. Assets with a ratio of zero or less are excluded.
+#'   }
 #' }
 #'
 #' @param returns An xts object containing returns for two or more assets.
