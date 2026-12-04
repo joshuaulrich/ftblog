@@ -159,6 +159,15 @@ function(returns,
 #' when `n_assets` assets qualify, which is always the case for
 #' `momo_type = "relative"` when `returns` has at least `n_assets` columns.
 #'
+#' The `cash` argument is the name of the column in `returns` that contains
+#' cash (risk-free) returns. That column is not one of the assets the
+#' portfolio can hold, and any weight not invested in the other assets
+#' earns its return. When `cash` is `NULL` (the default), uninvested weight
+#' earns 0. `portf_return_equal_risk()` is always fully invested, so `cash`
+#' only removes the column from its assets. Every function warns when an
+#' asset column has annualized volatility below 1%, because it is probably
+#' a cash series that should be passed as `cash`.
+#'
 #' @param returns An xts object containing returns for two or more assets.
 #' @param n_assets Number of highest momentum assets in the portfolio.
 #' @param n_days Number of days of returns to use in the portfolio estimation.
@@ -166,6 +175,8 @@ function(returns,
 #' @param momo_type Type of momentum to use. See Details.
 #' @param scale_exposure Scale the portfolio exposure by the fraction of
 #'     `n_assets` that meet the `momo_type` criteria. See Details.
+#' @param cash Name of the column in `returns` that contains cash returns,
+#'     or `NULL`. See Details.
 #'
 #' @return An xts object containing the portfolio return for each day in
 #'     `returns`.
@@ -177,12 +188,14 @@ function(returns,
 portf_return_equal_risk <-
 function(returns,
          n_days = 120,
-         n_days_vol = 60)
+         n_days_vol = 60,
+         cash = NULL)
 {
+    x <- .split_cash(returns, cash)
     wts_fun <- function(r) portf_wts_equal_risk(r, n_days_vol)
 
-    weights <- .month_end_weights(returns, n_days, wts_fun)
-    return(.weights_to_return(returns, weights, "R_eq_risk"))
+    weights <- .month_end_weights(x$returns, n_days, wts_fun)
+    return(.weights_to_return(x$returns, weights, "R_eq_risk", x$cash))
 }
 
 #' @rdname portfolio_returns
@@ -192,17 +205,19 @@ function(returns,
          n_days = 120,
          n_days_vol = 60,
          momo_type = c("relative", "positive", "above average", "sharpe"),
-         scale_exposure = FALSE)
+         scale_exposure = FALSE,
+         cash = NULL)
 {
     momo_type <- match.arg(momo_type)
     .check_flag(scale_exposure)
+    x <- .split_cash(returns, cash)
     optim_fun <- function(r) portf_wts_equal_risk(r, n_days_vol)
     wts_fun <- function(r) {
         .momo_weights(r, n_assets, momo_type, optim_fun, scale_exposure)
     }
 
-    weights <- .month_end_weights(returns, n_days, wts_fun)
-    return(.weights_to_return(returns, weights, "R_momo_eq_risk"))
+    weights <- .month_end_weights(x$returns, n_days, wts_fun)
+    return(.weights_to_return(x$returns, weights, "R_momo_eq_risk", x$cash))
 }
 
 #' @rdname portfolio_returns
@@ -211,17 +226,19 @@ function(returns,
          n_assets = 5,
          n_days = 120,
          momo_type = c("relative", "positive", "above average", "sharpe"),
-         scale_exposure = FALSE)
+         scale_exposure = FALSE,
+         cash = NULL)
 {
     momo_type <- match.arg(momo_type)
     .check_flag(scale_exposure)
+    x <- .split_cash(returns, cash)
     equal_fun <- function(r) rep(1 / ncol(r), ncol(r))
     wts_fun <- function(r) {
         .momo_weights(r, n_assets, momo_type, equal_fun, scale_exposure)
     }
 
-    weights <- .month_end_weights(returns, n_days, wts_fun)
-    return(.weights_to_return(returns, weights, "R_momo"))
+    weights <- .month_end_weights(x$returns, n_days, wts_fun)
+    return(.weights_to_return(x$returns, weights, "R_momo", x$cash))
 }
 
 #' @rdname portfolio_returns
@@ -231,17 +248,19 @@ function(returns,
          n_days = 120,
          n_days_vol = 60,
          momo_type = c("relative", "positive", "above average", "sharpe"),
-         scale_exposure = FALSE)
+         scale_exposure = FALSE,
+         cash = NULL)
 {
     momo_type <- match.arg(momo_type)
     .check_flag(scale_exposure)
+    x <- .split_cash(returns, cash)
     optim_fun <- function(r) portf_wts_min_var(r, n_days_vol)
     wts_fun <- function(r) {
         .momo_weights(r, n_assets, momo_type, optim_fun, scale_exposure)
     }
 
-    weights <- .month_end_weights(returns, n_days, wts_fun)
-    return(.weights_to_return(returns, weights, "R_momo_min_var"))
+    weights <- .month_end_weights(x$returns, n_days, wts_fun)
+    return(.weights_to_return(x$returns, weights, "R_momo_min_var", x$cash))
 }
 
 #' @rdname portfolio_returns
@@ -251,17 +270,19 @@ function(returns,
          n_days = 120,
          n_days_vol = 60,
          momo_type = c("relative", "positive", "above average", "sharpe"),
-         scale_exposure = FALSE)
+         scale_exposure = FALSE,
+         cash = NULL)
 {
     momo_type <- match.arg(momo_type)
     .check_flag(scale_exposure)
+    x <- .split_cash(returns, cash)
     optim_fun <- function(r) portf_wts_efficient(r, n_days_vol)
     wts_fun <- function(r) {
         .momo_weights(r, n_assets, momo_type, optim_fun, scale_exposure)
     }
 
-    weights <- .month_end_weights(returns, n_days, wts_fun)
-    return(.weights_to_return(returns, weights, "R_momo_efficient"))
+    weights <- .month_end_weights(x$returns, n_days, wts_fun)
+    return(.weights_to_return(x$returns, weights, "R_momo_efficient", x$cash))
 }
 
 # Estimate weights at each month-end after the first 'n_days' rows.
@@ -285,17 +306,24 @@ function(returns,
 }
 
 # Apply each set of month-end weights to the following month's returns.
-# The un-lagged final weights are kept as the 'last_weights' attribute.
+# Weight not invested in 'returns' earns 'cash', if it's not NULL. The
+# un-lagged final weights are kept as the 'last_weights' attribute.
 .weights_to_return <-
 function(returns,
          weights,
-         name)
+         name,
+         cash = NULL)
 {
     last_weights <- last(weights)
     weights <- lag(weights)      # use prior month-end weights
     weights <- na.locf(weights)  # fill weights for all days
 
-    Rp <- xts(rowSums(returns * weights), index(returns),
+    Rp <- rowSums(returns * weights)
+    if (!is.null(cash)) {
+        Rp <- Rp + (1 - rowSums(weights)) * as.vector(coredata(cash))
+    }
+
+    Rp <- xts(Rp, index(returns),
               weights = weights, last_weights = last_weights)
     colnames(Rp) <- name
     return(Rp)
@@ -343,6 +371,50 @@ function(x)
              call. = FALSE)
     }
     invisible(x)
+}
+
+# Split 'returns' into the asset columns and the 'cash' column. 'cash' is
+# NULL or the name of one column. Warns about asset columns that look
+# like cash.
+.split_cash <-
+function(returns,
+         cash)
+{
+    if (is.null(cash)) {
+        .warn_cash_like(returns)
+        return(list(returns = returns, cash = NULL))
+    }
+
+    if (!(is.character(cash) && length(cash) == 1L &&
+          !is.na(cash) && cash %in% colnames(returns))) {
+        stop("'cash' must be the name of one column in 'returns'",
+             call. = FALSE)
+    }
+
+    is_cash <- colnames(returns) == cash
+    assets <- returns[, !is_cash]
+    .warn_cash_like(assets)
+
+    return(list(returns = assets, cash = returns[, is_cash]))
+}
+
+# Warn about columns with annualized volatility below 'max_vol', which
+# are probably cash. Daily returns are assumed.
+.warn_cash_like <-
+function(returns,
+         max_vol = 0.01)
+{
+    vol <- apply(returns, 2L, sd, na.rm = TRUE) * sqrt(252)
+    cash_like <- colnames(returns)[which(vol < max_vol)]
+
+    if (length(cash_like) > 0L) {
+        warning("column(s) with annualized volatility below ",
+                100 * max_vol, "% look like cash: ",
+                paste(sQuote(cash_like), collapse = ", "),
+                "\nuse the 'cash' argument if they hold cash returns",
+                call. = FALSE)
+    }
+    invisible(cash_like)
 }
 
 .find_top_momo_columns <-

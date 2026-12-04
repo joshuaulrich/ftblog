@@ -8,7 +8,7 @@
 \alias{portf_return_momo_efficient}
 \title{Calculate portfolio returns}
 \usage{
-portf_return_equal_risk(returns, n_days = 120, n_days_vol = 60)
+portf_return_equal_risk(returns, n_days = 120, n_days_vol = 60, cash = NULL)
 
 portf_return_momo_equal_risk(
   returns,
@@ -16,7 +16,8 @@ portf_return_momo_equal_risk(
   n_days = 120,
   n_days_vol = 60,
   momo_type = c("relative", "positive", "above average", "sharpe"),
-  scale_exposure = FALSE
+  scale_exposure = FALSE,
+  cash = NULL
 )
 
 portf_return_momo(
@@ -24,7 +25,8 @@ portf_return_momo(
   n_assets = 5,
   n_days = 120,
   momo_type = c("relative", "positive", "above average", "sharpe"),
-  scale_exposure = FALSE
+  scale_exposure = FALSE,
+  cash = NULL
 )
 
 portf_return_momo_min_var(
@@ -33,7 +35,8 @@ portf_return_momo_min_var(
   n_days = 120,
   n_days_vol = 60,
   momo_type = c("relative", "positive", "above average", "sharpe"),
-  scale_exposure = FALSE
+  scale_exposure = FALSE,
+  cash = NULL
 )
 
 portf_return_momo_efficient(
@@ -42,7 +45,8 @@ portf_return_momo_efficient(
   n_days = 120,
   n_days_vol = 60,
   momo_type = c("relative", "positive", "above average", "sharpe"),
-  scale_exposure = FALSE
+  scale_exposure = FALSE,
+  cash = NULL
 )
 }
 \arguments{
@@ -58,6 +62,9 @@ portf_return_momo_efficient(
 
 \item{scale_exposure}{Scale the portfolio exposure by the fraction of
 \code{n_assets} that meet the \code{momo_type} criteria. See Details.}
+
+\item{cash}{Name of the column in \code{returns} that contains cash returns,
+or \code{NULL}. See Details.}
 }
 \value{
 An xts object containing the portfolio return for each day in
@@ -121,6 +128,15 @@ portfolio. The weights of the \code{k} qualifying assets are multiplied by
 The remaining weight is not invested. \code{scale_exposure} has no effect
 when \code{n_assets} assets qualify, which is always the case for
 \code{momo_type = "relative"} when \code{returns} has at least \code{n_assets} columns.
+
+The \code{cash} argument is the name of the column in \code{returns} that contains
+cash (risk-free) returns. That column is not one of the assets the
+portfolio can hold, and any weight not invested in the other assets
+earns its return. When \code{cash} is \code{NULL} (the default), uninvested weight
+earns 0. \code{portf_return_equal_risk()} is always fully invested, so \code{cash}
+only removes the column from its assets. Every function warns when an
+asset column has annualized volatility below 1\%, because it is probably
+a cash series that should be passed as \code{cash}.
 }
 \author{
 Joshua Ulrich
