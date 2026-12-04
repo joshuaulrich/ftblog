@@ -72,8 +72,8 @@ function(asset_table)
     returns <- merge(Cash = drop(r_shv), return_history)
 
     # Cash
-    tbill_rates <- na.locf(getSymbols("DTB3", src = "FRED", auto.assign = FALSE))
-    tbill_returns <- (1+tbill_rates/100)^(1/360)-1
+    tbill_rates <- getSymbols("DTB3", src = "FRED", auto.assign = FALSE)
+    tbill_returns <- .tbill_returns(tbill_rates, index(returns))
     returns[, "Cash"] <- splice_returns(returns[, "Cash"], tbill_returns)
 
     # Replace missing returns with GSCI index from Yahoo Finance
@@ -94,6 +94,26 @@ function(asset_table)
 
     attr(returns, "symbols") <- c(Cash = "SHV", unlist(assets[1,]))
     returns <- na.omit(returns)["/2023"]
+}
+
+# Daily returns from T-bill discount rates in percent, like FRED's DTB3.
+# The discount rate is converted to a bond-equivalent yield, and each
+# date earns the yield in effect on the prior date, compounded over the
+# calendar days between them. Rates are carried forward to dates without
+# one. The first date has no prior date, so its return is NA.
+.tbill_returns <-
+function(rates,
+         dates)
+{
+    d <- na.locf(rates) / 100
+    bey <- 365 * d / (360 - 91 * d)  # 91-day bill
+
+    bey <- na.locf(merge(bey, xts(, dates)))[dates]
+    days <- c(NA, as.numeric(diff(as.Date(dates))))
+
+    result <- (1 + lag(bey))^(days / 365) - 1
+    colnames(result) <- NULL
+    return(result)
 }
 
 #' Update the 'aaa_returns' data set
