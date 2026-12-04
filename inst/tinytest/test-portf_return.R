@@ -358,3 +358,82 @@ expect_error(portf_return_momo_min_var(x, scale_exposure = NULL),
              "TRUE or FALSE")
 expect_error(portf_return_momo_efficient(x, scale_exposure = NA),
              "TRUE or FALSE")
+
+
+### cash ##############################################################
+#
+# 'xc' is 'x' plus a constant-return Cash column. Cash is excluded from
+# the assets, so weights match the runs on 'x', and uninvested weight
+# earns the cash return.
+
+cash_r <- 0.0001
+xc <- cbind(x, xts(rep(cash_r, n_obs), idx))
+colnames(xc) <- c(colnames(x), "Cash")
+
+# portf_return_momo with and without 'cash'; with "positive" and n_assets
+# = 3, 1 asset qualifies at the last 2 month-ends, so the unscaled
+# version is uninvested and the scaled version is 1/3 invested
+for (scale in c(FALSE, TRUE)) {
+    info <- paste("cash, scale_exposure =", scale)
+    r <- portf_return_momo(x, n_assets = 3, n_days = n_days,
+                           momo_type = "positive", scale_exposure = scale)
+    rc <- portf_return_momo(xc, n_assets = 3, n_days = n_days,
+                            momo_type = "positive", scale_exposure = scale,
+                            cash = "Cash")
+
+    w <- coredata(attr(r, "weights"))
+    expect_equal(coredata(attr(rc, "weights")), w, info = info)
+    expect_equal(coredata(attr(rc, "last_weights")),
+                 coredata(attr(r, "last_weights")), info = info)
+    expect_equal(as.vector(coredata(rc)),
+                 as.vector(coredata(r)) + (1 - rowSums(w)) * cash_r,
+                 info = info)
+
+    # rows before the first rebalance are still NA
+    expect_true(all(is.na(rc[seq_len(month_ends[1L])])), info = info)
+}
+
+# uninvested months earn exactly the cash return
+rc <- portf_return_momo(xc, n_assets = 3, n_days = n_days,
+                        momo_type = "positive", cash = "Cash")
+expect_equal(as.vector(rc[(month_ends[3L] + 1L):n_obs]),
+             rep(cash_r, n_obs - month_ends[3L]))
+
+# each function accepts 'cash' and excludes the column from its assets
+for (spec in optim_specs) {
+    if (!requireNamespace(spec$pkg, quietly = TRUE)) next
+    r <- spec$fun(x, n_assets = 3, n_days = n_days, n_days_vol = n_days_vol,
+                  momo_type = "positive")
+    rc <- spec$fun(xc, n_assets = 3, n_days = n_days,
+                   n_days_vol = n_days_vol, momo_type = "positive",
+                   cash = "Cash")
+    w <- coredata(attr(r, "weights"))
+    expect_equal(coredata(attr(rc, "weights")), w, info = spec$name)
+    expect_equal(as.vector(coredata(rc)),
+                 as.vector(coredata(r)) + (1 - rowSums(w)) * cash_r,
+                 info = spec$name)
+}
+
+# portf_return_equal_risk is fully invested, so 'cash' only removes the
+# column from its assets
+if (requireNamespace("FRAPO", quietly = TRUE)) {
+    expect_equal(portf_return_equal_risk(xc, n_days = n_days,
+                                         n_days_vol = n_days_vol,
+                                         cash = "Cash"),
+                 portf_return_equal_risk(x, n_days = n_days,
+                                         n_days_vol = n_days_vol))
+}
+
+# a cash-like column left in the assets warns; passing it as 'cash'
+# doesn't
+expect_warning(portf_return_momo(xc, n_assets = 3, n_days = n_days),
+               "Cash")
+expect_silent(portf_return_momo(xc, n_assets = 3, n_days = n_days,
+                                cash = "Cash"))
+expect_silent(portf_return_momo(x, n_assets = 3, n_days = n_days))
+
+# invalid 'cash'
+expect_error(portf_return_momo(xc, cash = "Nope"), "'cash' must be")
+expect_error(portf_return_momo(xc, cash = c("Cash", "A")), "'cash' must be")
+expect_error(portf_return_momo(xc, cash = 5L), "'cash' must be")
+expect_error(portf_return_momo(xc, cash = NA_character_), "'cash' must be")
