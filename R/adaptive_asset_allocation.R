@@ -168,6 +168,12 @@ function(returns,
 #' asset column has annualized volatility below 1%, because it is probably
 #' a cash series that should be passed as `cash`.
 #'
+#' The `exec_delay` argument is the number of trading days between the
+#' month-end the weights are estimated on and the close the portfolio
+#' trades at. With `exec_delay = 0` (the default), the portfolio trades at
+#' the same close it uses to estimate the weights, which is only
+#' approximately possible. `exec_delay = 1` trades at the next day's close.
+#'
 #' @param returns An xts object containing returns for two or more assets.
 #' @param n_assets Number of highest momentum assets in the portfolio.
 #' @param n_days Number of days of returns to use in the portfolio estimation.
@@ -177,6 +183,8 @@ function(returns,
 #'     `n_assets` that meet the `momo_type` criteria. See Details.
 #' @param cash Name of the column in `returns` that contains cash returns,
 #'     or `NULL`. See Details.
+#' @param exec_delay Trading days between the rebalance date and the
+#'     trade. See Details.
 #'
 #' @return An xts object containing the portfolio return for each day in
 #'     `returns`.
@@ -189,13 +197,16 @@ portf_return_equal_risk <-
 function(returns,
          n_days = 120,
          n_days_vol = 60,
-         cash = NULL)
+         cash = NULL,
+         exec_delay = 0L)
 {
+    .check_delay(exec_delay)
     x <- .split_cash(returns, cash)
     wts_fun <- function(r) portf_wts_equal_risk(r, n_days_vol)
 
     weights <- .month_end_weights(x$returns, n_days, wts_fun)
-    return(.weights_to_return(x$returns, weights, "R_eq_risk", x$cash))
+    return(.weights_to_return(x$returns, weights, "R_eq_risk", x$cash,
+                              exec_delay))
 }
 
 #' @rdname portfolio_returns
@@ -206,10 +217,12 @@ function(returns,
          n_days_vol = 60,
          momo_type = c("relative", "positive", "above average", "sharpe"),
          scale_exposure = FALSE,
-         cash = NULL)
+         cash = NULL,
+         exec_delay = 0L)
 {
     momo_type <- match.arg(momo_type)
     .check_flag(scale_exposure)
+    .check_delay(exec_delay)
     x <- .split_cash(returns, cash)
     optim_fun <- function(r) portf_wts_equal_risk(r, n_days_vol)
     wts_fun <- function(r) {
@@ -217,7 +230,8 @@ function(returns,
     }
 
     weights <- .month_end_weights(x$returns, n_days, wts_fun)
-    return(.weights_to_return(x$returns, weights, "R_momo_eq_risk", x$cash))
+    return(.weights_to_return(x$returns, weights, "R_momo_eq_risk", x$cash,
+                              exec_delay))
 }
 
 #' @rdname portfolio_returns
@@ -227,10 +241,12 @@ function(returns,
          n_days = 120,
          momo_type = c("relative", "positive", "above average", "sharpe"),
          scale_exposure = FALSE,
-         cash = NULL)
+         cash = NULL,
+         exec_delay = 0L)
 {
     momo_type <- match.arg(momo_type)
     .check_flag(scale_exposure)
+    .check_delay(exec_delay)
     x <- .split_cash(returns, cash)
     equal_fun <- function(r) rep(1 / ncol(r), ncol(r))
     wts_fun <- function(r) {
@@ -238,7 +254,8 @@ function(returns,
     }
 
     weights <- .month_end_weights(x$returns, n_days, wts_fun)
-    return(.weights_to_return(x$returns, weights, "R_momo", x$cash))
+    return(.weights_to_return(x$returns, weights, "R_momo", x$cash,
+                              exec_delay))
 }
 
 #' @rdname portfolio_returns
@@ -249,10 +266,12 @@ function(returns,
          n_days_vol = 60,
          momo_type = c("relative", "positive", "above average", "sharpe"),
          scale_exposure = FALSE,
-         cash = NULL)
+         cash = NULL,
+         exec_delay = 0L)
 {
     momo_type <- match.arg(momo_type)
     .check_flag(scale_exposure)
+    .check_delay(exec_delay)
     x <- .split_cash(returns, cash)
     optim_fun <- function(r) portf_wts_min_var(r, n_days_vol)
     wts_fun <- function(r) {
@@ -260,7 +279,8 @@ function(returns,
     }
 
     weights <- .month_end_weights(x$returns, n_days, wts_fun)
-    return(.weights_to_return(x$returns, weights, "R_momo_min_var", x$cash))
+    return(.weights_to_return(x$returns, weights, "R_momo_min_var", x$cash,
+                              exec_delay))
 }
 
 #' @rdname portfolio_returns
@@ -271,10 +291,12 @@ function(returns,
          n_days_vol = 60,
          momo_type = c("relative", "positive", "above average", "sharpe"),
          scale_exposure = FALSE,
-         cash = NULL)
+         cash = NULL,
+         exec_delay = 0L)
 {
     momo_type <- match.arg(momo_type)
     .check_flag(scale_exposure)
+    .check_delay(exec_delay)
     x <- .split_cash(returns, cash)
     optim_fun <- function(r) portf_wts_efficient(r, n_days_vol)
     wts_fun <- function(r) {
@@ -282,7 +304,8 @@ function(returns,
     }
 
     weights <- .month_end_weights(x$returns, n_days, wts_fun)
-    return(.weights_to_return(x$returns, weights, "R_momo_efficient", x$cash))
+    return(.weights_to_return(x$returns, weights, "R_momo_efficient", x$cash,
+                              exec_delay))
 }
 
 # Estimate weights at each month-end after the first 'n_days' rows.
@@ -305,18 +328,20 @@ function(returns,
     return(weights)
 }
 
-# Apply each set of month-end weights to the following month's returns.
-# Weight not invested in 'returns' earns 'cash', if it's not NULL. The
-# un-lagged final weights are kept as the 'last_weights' attribute.
+# Apply each set of month-end weights to the following month's returns,
+# starting 'exec_delay' + 1 rows after the month-end. Weight not invested
+# in 'returns' earns 'cash', if it's not NULL. The un-lagged final weights
+# are kept as the 'last_weights' attribute.
 .weights_to_return <-
 function(returns,
          weights,
          name,
-         cash = NULL)
+         cash = NULL,
+         exec_delay = 0L)
 {
     last_weights <- last(weights)
-    weights <- lag(weights)      # use prior month-end weights
-    weights <- na.locf(weights)  # fill weights for all days
+    weights <- lag(weights, exec_delay + 1L)  # use prior month-end weights
+    weights <- na.locf(weights)               # fill weights for all days
 
     Rp <- rowSums(returns * weights)
     if (!is.null(cash)) {
@@ -369,6 +394,17 @@ function(x)
     if (!(isTRUE(x) || isFALSE(x))) {
         stop(sQuote(deparse(substitute(x))), " must be TRUE or FALSE",
              call. = FALSE)
+    }
+    invisible(x)
+}
+
+.check_delay <-
+function(x)
+{
+    if (!(is.numeric(x) && length(x) == 1L && !is.na(x) &&
+          x >= 0 && x == round(x))) {
+        stop(sQuote(deparse(substitute(x))),
+             " must be a single non-negative whole number", call. = FALSE)
     }
     invisible(x)
 }

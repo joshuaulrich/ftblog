@@ -437,3 +437,57 @@ expect_error(portf_return_momo(xc, cash = "Nope"), "'cash' must be")
 expect_error(portf_return_momo(xc, cash = c("Cash", "A")), "'cash' must be")
 expect_error(portf_return_momo(xc, cash = 5L), "'cash' must be")
 expect_error(portf_return_momo(xc, cash = NA_character_), "'cash' must be")
+
+
+### exec_delay ########################################################
+#
+# exec_delay = 1 holds each month-end's weights starting one row later,
+# and leaves 'last_weights' unchanged.
+
+for (scale in c(FALSE, TRUE)) {
+    info <- paste("exec_delay, scale_exposure =", scale)
+    r0 <- portf_return_momo(xc, n_assets = 3, n_days = n_days,
+                            momo_type = "positive", scale_exposure = scale,
+                            cash = "Cash")
+    r1 <- portf_return_momo(xc, n_assets = 3, n_days = n_days,
+                            momo_type = "positive", scale_exposure = scale,
+                            cash = "Cash", exec_delay = 1L)
+
+    w0 <- coredata(attr(r0, "weights"))
+    w1 <- coredata(attr(r1, "weights"))
+    expect_equal(w1[-1L, ], w0[-n_obs, ], info = info)
+    expect_true(all(is.na(w1[seq_len(month_ends[1L] + 1L), ])), info = info)
+    expect_equal(coredata(attr(r1, "last_weights")),
+                 coredata(attr(r0, "last_weights")), info = info)
+    expect_equal(as.vector(coredata(r1)),
+                 rowSums(coredata(x) * w1) + (1 - rowSums(w1)) * cash_r,
+                 info = info)
+}
+
+# default is 0, and every function accepts it
+expect_identical(portf_return_momo(x, n_assets = 3, n_days = n_days),
+                 portf_return_momo(x, n_assets = 3, n_days = n_days,
+                                   exec_delay = 0L))
+for (spec in optim_specs) {
+    if (!requireNamespace(spec$pkg, quietly = TRUE)) next
+    r0 <- spec$fun(x, n_assets = 3, n_days = n_days, n_days_vol = n_days_vol)
+    r1 <- spec$fun(x, n_assets = 3, n_days = n_days, n_days_vol = n_days_vol,
+                   exec_delay = 1L)
+    expect_equal(coredata(attr(r1, "weights"))[-1L, ],
+                 coredata(attr(r0, "weights"))[-n_obs, ], info = spec$name)
+}
+if (requireNamespace("FRAPO", quietly = TRUE)) {
+    r0 <- portf_return_equal_risk(x, n_days = n_days, n_days_vol = n_days_vol)
+    r1 <- portf_return_equal_risk(x, n_days = n_days, n_days_vol = n_days_vol,
+                                  exec_delay = 1L)
+    expect_equal(coredata(attr(r1, "weights"))[-1L, ],
+                 coredata(attr(r0, "weights"))[-n_obs, ])
+}
+
+# invalid exec_delay
+for (bad in list(-1L, 1.5, NA_integer_, c(0L, 1L), "1", NULL)) {
+    expect_error(portf_return_momo(x, exec_delay = bad),
+                 "non-negative whole number", info = deparse(bad))
+}
+expect_error(portf_return_equal_risk(x, exec_delay = -1L),
+             "non-negative whole number")
