@@ -8,7 +8,13 @@
 \alias{portf_return_momo_efficient}
 \title{Calculate portfolio returns}
 \usage{
-portf_return_equal_risk(returns, n_days = 120, n_days_vol = 60, cash = NULL)
+portf_return_equal_risk(
+  returns,
+  n_days = 120,
+  n_days_vol = 60,
+  cash = NULL,
+  exec_delay = 0L
+)
 
 portf_return_momo_equal_risk(
   returns,
@@ -17,7 +23,8 @@ portf_return_momo_equal_risk(
   n_days_vol = 60,
   momo_type = c("relative", "positive", "above average", "sharpe"),
   scale_exposure = FALSE,
-  cash = NULL
+  cash = NULL,
+  exec_delay = 0L
 )
 
 portf_return_momo(
@@ -26,7 +33,8 @@ portf_return_momo(
   n_days = 120,
   momo_type = c("relative", "positive", "above average", "sharpe"),
   scale_exposure = FALSE,
-  cash = NULL
+  cash = NULL,
+  exec_delay = 0L
 )
 
 portf_return_momo_min_var(
@@ -36,7 +44,8 @@ portf_return_momo_min_var(
   n_days_vol = 60,
   momo_type = c("relative", "positive", "above average", "sharpe"),
   scale_exposure = FALSE,
-  cash = NULL
+  cash = NULL,
+  exec_delay = 0L
 )
 
 portf_return_momo_efficient(
@@ -46,7 +55,8 @@ portf_return_momo_efficient(
   n_days_vol = 60,
   momo_type = c("relative", "positive", "above average", "sharpe"),
   scale_exposure = FALSE,
-  cash = NULL
+  cash = NULL,
+  exec_delay = 0L
 )
 }
 \arguments{
@@ -65,6 +75,9 @@ portf_return_momo_efficient(
 
 \item{cash}{Name of the column in \code{returns} that contains cash returns,
 or \code{NULL}. See Details.}
+
+\item{exec_delay}{Trading days between the rebalance date and the
+trade. See Details.}
 }
 \value{
 An xts object containing the portfolio return for each day in
@@ -137,6 +150,12 @@ earns 0. \code{portf_return_equal_risk()} is always fully invested, so \code{cas
 only removes the column from its assets. Every function warns when an
 asset column has annualized volatility below 1\%, because it is probably
 a cash series that should be passed as \code{cash}.
+
+The \code{exec_delay} argument is the number of trading days between the
+month-end the weights are estimated on and the close the portfolio
+trades at. With \code{exec_delay = 0} (the default), the portfolio trades at
+the same close it uses to estimate the weights, which is only
+approximately possible. \code{exec_delay = 1} trades at the next day's close.
 }
 \author{
 Joshua Ulrich
