@@ -11,6 +11,11 @@
 #
 # International Real Estate uses RWX through 'rwx_end' and VNQI after.
 # RWX traded too thinly for the position sizes in the live account.
+#
+# Cash before SHV's first return is recomputed from DTB3. The base used
+# (1 + rate)^(1/360) per trading day, which accrues about 70% of the
+# yield. .tbill_returns() accrues the bond-equivalent yield by calendar
+# day. This also needs FRED access.
 
 library(xts)
 
@@ -20,6 +25,26 @@ rwx_end <- "2025-07-31"
 e <- new.env()
 load("data-raw/aaa_returns_2023.rda", envir = e)
 x <- e$aaa_returns
+
+# Cash before SHV, from DTB3
+shv <- quantmod::getSymbols("SHV", from = "2007-01-01", src = "tiingo",
+                            auto.assign = FALSE)
+shv_returns <- PerformanceAnalytics::Return.calculate(quantmod::Ad(shv))
+shv_start <- index(na.omit(shv_returns))[1L]
+
+dtb3 <- quantmod::getSymbols("DTB3", src = "FRED", auto.assign = FALSE)
+dates <- index(x)
+prior <- end(dtb3[paste0("/", dates[1L] - 1)])  # accrual start for row 1
+cash <- ftblog:::.tbill_returns(dtb3, c(prior, dates))[-1L]
+
+pre_shv <- dates < shv_start
+old_cash <- x[pre_shv, "Cash"]
+x[pre_shv, "Cash"] <- coredata(cash)[pre_shv]
+
+cat("Cash before", format(shv_start), "annualized: old",
+    round(prod(1 + old_cash)^(252 / nrow(old_cash)) - 1, 4), "new",
+    round(prod(1 + x[pre_shv, "Cash"])^(252 / sum(pre_shv)) - 1, 4), "\n")
+base <- x
 
 # RWX through 'rwx_end'
 x <- ftblog::update_aaa_returns(x)
@@ -43,8 +68,7 @@ stopifnot(identical(colnames(x), asset_names),
           anyDuplicated(.index(x)) == 0L,
           end(x) == as.Date(end_date))
 
-# the base rows are unchanged
-base <- e$aaa_returns
+# rows through 2023 match the base with corrected Cash
 stopifnot(isTRUE(all.equal(x[index(base)], base, check.attributes = FALSE)))
 
 aaa_returns <- x
