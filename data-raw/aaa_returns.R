@@ -12,10 +12,11 @@
 # International Real Estate uses RWX through 'rwx_end' and VNQI after.
 # RWX traded too thinly.
 #
-# Cash before SHV's first return is recomputed from DTB3. The base used
-# (1 + rate)^(1/360) per trading day, which accrues about 70% of the
-# yield. .tbill_returns() accrues the bond-equivalent yield by calendar
-# day. This also needs FRED access.
+# Cash is recomputed with .cash_returns(): DTB3 net of BIL's expense
+# ratio before BIL's first return, BIL until 2021-06, then SGOV.
+# The base used SHV from 2007 and, before that, DTB3
+# accrued at (1 + rate)^(1/360) per trading day (about 70% of the
+# yield). This also needs FRED access.
 
 library(xts)
 
@@ -26,24 +27,28 @@ e <- new.env()
 load("data-raw/aaa_returns_2023.rda", envir = e)
 x <- e$aaa_returns
 
-# Cash before SHV, from DTB3
-shv <- quantmod::getSymbols("SHV", from = "2007-01-01", src = "tiingo",
-                            auto.assign = FALSE)
-shv_returns <- PerformanceAnalytics::Return.calculate(quantmod::Ad(shv))
-shv_start <- index(na.omit(shv_returns))[1L]
-
+# Cash: DTB3 net of BIL's fee, then BIL, then SGOV
+etf_returns <- function(symbol) {
+    p <- quantmod::getSymbols(symbol, from = "2007-01-01", src = "tiingo",
+                              auto.assign = FALSE)
+    PerformanceAnalytics::Return.calculate(quantmod::Ad(p))
+}
+bil <- etf_returns("BIL")
+sgov <- etf_returns("SGOV")
 dtb3 <- quantmod::getSymbols("DTB3", src = "FRED", auto.assign = FALSE)
-dates <- index(x)
-prior <- end(dtb3[paste0("/", dates[1L] - 1)])  # accrual start for row 1
-cash <- ftblog:::.tbill_returns(dtb3, c(prior, dates))[-1L]
 
-pre_shv <- dates < shv_start
-old_cash <- x[pre_shv, "Cash"]
-x[pre_shv, "Cash"] <- coredata(cash)[pre_shv]
+old_cash <- x[, "Cash"]
+x[, "Cash"] <- coredata(ftblog:::.cash_returns(index(x), dtb3, bil, sgov))
+syms <- attr(x, "symbols")
+syms["Cash"] <- "SGOV"
+attr(x, "symbols") <- syms
 
-cat("Cash before", format(shv_start), "annualized: old",
-    round(prod(1 + old_cash)^(252 / nrow(old_cash)) - 1, 4), "new",
-    round(prod(1 + x[pre_shv, "Cash"])^(252 / sum(pre_shv)) - 1, 4), "\n")
+annualized <- function(r) round(prod(1 + r)^(252 / NROW(r)) - 1, 4)
+periods <- c("/2007-05", "2007-06/2021-05", "2021-06/")
+cat("Cash annualized by period (old, new):\n")
+for (p in periods) {
+    cat(" ", p, annualized(old_cash[p]), annualized(x[p, "Cash"]), "\n")
+}
 base <- x
 
 # RWX through 'rwx_end'
@@ -68,7 +73,7 @@ stopifnot(identical(colnames(x), asset_names),
           anyDuplicated(.index(x)) == 0L,
           end(x) == as.Date(end_date))
 
-# rows through 2023 match the base with corrected Cash
+# rows through 2023 match the base with the new Cash
 stopifnot(isTRUE(all.equal(x[index(base)], base, check.attributes = FALSE)))
 
 aaa_returns <- x

@@ -4,7 +4,7 @@ asset_names <- c("Cash", "US.Equity", "European.Equity", "Japanese.Equity",
                  "Emerging.Market.Equity", "US.Real.Estate",
                  "International.Real.Estate", "Intermediate.Term.Treasury",
                  "Long.Term.Treasury", "Commodities", "Gold")
-tickers <- c("SHV", "VTI", "VGK", "EWJ", "EEM", "ICF", "VNQI", "IEF", "TLT",
+tickers <- c("SGOV", "VTI", "VGK", "EWJ", "EEM", "ICF", "VNQI", "IEF", "TLT",
              "DBC", "GLD")
 
 # columns and the 'symbols' attribute agree, with Cash first

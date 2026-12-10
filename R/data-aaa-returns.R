@@ -5,7 +5,7 @@
 "aaa_returns"
 
 .aaa_asset_table <- read.csv(text = "ETF,ETF Start,Fund,Fund Start
-    Cash,                       SHV, 2007-01,  --- ,   ---
+    Cash,                      SGOV, 2020-05,   BIL, 2007-05
     US Equity,                  VTI, 2001-05, VTSMX, 1992-04
     European Equity,            VGK, 2005-03, VEURX, 1990-06
     Japanese Equity,            EWJ, 1996-03, FJPNX, 1992-12
@@ -67,14 +67,7 @@ function(asset_table)
 
     return_history <- do.call(merge, lapply(assets, import_spliced_returns))
 
-    shv <- Ad(getSymbols("SHV", from = "2007-01-01", src = "tiingo", auto.assign = FALSE))
-    r_shv <- Return.calculate(shv)
-    returns <- merge(Cash = drop(r_shv), return_history)
-
-    # Cash
-    tbill_rates <- getSymbols("DTB3", src = "FRED", auto.assign = FALSE)
-    tbill_returns <- .tbill_returns(tbill_rates, index(returns))
-    returns[, "Cash"] <- splice_returns(returns[, "Cash"], tbill_returns)
+    returns <- return_history
 
     # Replace missing returns with GSCI index from Yahoo Finance
     gsci <- Ad(getSymbols("^SPGSCI", from = "1990-01-01", src = "yahoo", auto.assign = FALSE))
@@ -92,8 +85,16 @@ function(asset_table)
     asset_col <- "US.Real.Estate"
     returns[, asset_col] <- splice_returns(returns[, asset_col], Return.calculate(us_re))
 
-    attr(returns, "symbols") <- c(Cash = "SHV", unlist(assets[1,]))
+    # Cash: DTB3 net of BIL's fee, then BIL, then SGOV
     returns <- na.omit(returns)["/2023"]
+    bil <- Return.calculate(Ad(getSymbols("BIL", from = "2007-01-01", src = "tiingo", auto.assign = FALSE)))
+    sgov <- Return.calculate(Ad(getSymbols("SGOV", from = "2020-01-01", src = "tiingo", auto.assign = FALSE)))
+    tbill_rates <- getSymbols("DTB3", src = "FRED", auto.assign = FALSE)
+    cash <- .cash_returns(index(returns), tbill_rates, bil, sgov)
+    returns <- merge(Cash = cash, returns)
+
+    attr(returns, "symbols") <- c(Cash = "SGOV", unlist(assets[1,]))
+    returns
 }
 
 # Daily returns from T-bill discount rates in percent, like FRED's DTB3.
@@ -114,6 +115,55 @@ function(rates,
     result <- (1 + lag(bey))^(days / 365) - 1
     colnames(result) <- NULL
     return(result)
+}
+
+# Daily cash returns on 'dates'. Before BIL's first return they come from
+# the T-bill rates in 'rates' (like FRED's DTB3), less 'fee' a year so they
+# are net of costs like the ETF returns. BIL's returns are used from its
+# first return until 'sgov_start', and SGOV's from 'sgov_start' on. 'bil'
+# and 'sgov' are xts objects of daily returns. SGOV started trading in
+# May 2020; 'sgov_start' waits about a year after that. 'fee' is BIL's
+# expense ratio.
+.cash_returns <-
+function(dates,
+         rates,
+         bil,
+         sgov,
+         sgov_start = as.Date("2021-06-01"),
+         fee = 0.00135)
+{
+    dates <- as.Date(dates)
+    sgov_start <- as.Date(sgov_start)
+
+    prior <- index(rates)[index(rates) < dates[1L]]
+    if (length(prior) < 1L) {
+        stop("'rates' has no date before the first of 'dates'")
+    }
+    accrual_dates <- c(prior[length(prior)], dates)
+    tbill <- coredata(.tbill_returns(rates, accrual_dates))[-1L]
+    days <- as.numeric(diff(accrual_dates))
+    tbill <- (1 + tbill) * (1 - fee)^(days / 365) - 1
+
+    etf_return <- function(x) {
+        x <- na.omit(x)
+        r <- as.vector(coredata(merge(x, xts(, dates), join = "right"))[, 1L])
+        list(start = index(x)[1L], returns = r)
+    }
+    b <- etf_return(bil)
+    s <- etf_return(sgov)
+    if (s$start > sgov_start) {
+        stop("'sgov' starts after 'sgov_start'")
+    }
+
+    use_bil <- dates >= b$start & dates < sgov_start
+    use_sgov <- dates >= sgov_start
+    result <- tbill
+    result[use_bil] <- b$returns[use_bil]
+    result[use_sgov] <- s$returns[use_sgov]
+    if (anyNA(result)) {
+        stop("no cash return on ", format(dates[is.na(result)][1L]))
+    }
+    xts(result, dates)
 }
 
 #' Update the 'aaa_returns' data set
