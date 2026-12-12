@@ -11,7 +11,7 @@ expect_false(anyNA(x))
 # only the replaced spans differ
 changed <- function(col) index(x)[coredata(x[, col] != aaa_returns[, col])]
 gold <- changed("Gold")
-expect_true(min(gold) >= as.Date("2000-08-31"))
+expect_identical(min(gold), as.Date("1996-02-01"))
 expect_true(max(gold) < as.Date("2004-11-19"))
 intl_re <- changed("International.Real.Estate")
 expect_true(min(intl_re) >= as.Date("2004-09-10"))

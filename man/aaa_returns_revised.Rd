@@ -17,9 +17,11 @@ still reproduce. Rows outside the replaced spans are identical.
 }
 \details{
 \describe{
-\item{Gold}{From 2000-08-31 until GLD's first return: COMEX gold
-futures (Yahoo's GC=F) less GLD's 0.40\% expense ratio, instead of
-SGGDX, a fund of mostly gold mining stocks.}
+\item{Gold}{Before 2000-08-31: the LBMA gold price, from GoldPrice.com
+(\url{https://goldprice.com/gold-price-history}). From 2000-08-31
+until GLD's first return: COMEX gold futures (Yahoo's GC=F). Both
+less GLD's 0.40\% expense ratio, instead of SGGDX, a fund of mostly
+gold mining stocks. Only returns are included, not the prices.}
 \item{International.Real.Estate}{From 2004-09-10 until RWX's first
 return: Fidelity International Real Estate (FIREX), instead of
 XRFIX, a US REIT closed-end fund.}

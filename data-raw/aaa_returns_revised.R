@@ -11,9 +11,15 @@
 #
 # Gold: from the first GC=F return (2000-08-31) until GLD's first return,
 # Yahoo's front-month COMEX gold futures less GLD's 0.40% a year expense
-# ratio. aaa_returns uses SGGDX (First Eagle Gold Fund) there, which is
-# mostly gold mining stocks: about 1.7 times GLD's volatility. SGGDX
-# remains before 2000-08.
+# ratio. Before that, back to the first date, the LBMA gold price from
+# GoldPrice.com's price history (https://goldprice.com/gold-price-history),
+# less the same fee. aaa_returns uses SGGDX (First Eagle Gold Fund) for
+# all of it, which is mostly gold mining stocks: about 1.7 times GLD's
+# volatility. The GoldPrice.com file isn't included here; download it
+# and set the environment variable AAA_GOLD_CSV to its path. Only
+# returns derived from it are saved. The LBMA price is set in London
+# hours, before the 4pm ET close the other columns use; it's carried
+# forward over UK holidays.
 #
 # International Real Estate: from FIREX's first return (2004-09-10) until
 # RWX's first return, Fidelity International Real Estate. aaa_returns
@@ -33,6 +39,10 @@ library(xts)
 
 end_date <- "2026-11-30"
 fetch_to <- "2026-12-11"
+gold_csv <- Sys.getenv("AAA_GOLD_CSV")
+if (!nzchar(gold_csv) || !file.exists(gold_csv)) {
+    stop("set AAA_GOLD_CSV to the GoldPrice.com gold price history CSV")
+}
 
 e <- new.env()
 load("data/aaa_returns.rda", envir = e)
@@ -65,6 +75,20 @@ splice <- function(x, col, r, next_symbol) {
 gold <- returns_on("GC=F")
 gold <- (1 + gold) * (1 - 0.0040)^(days / 365) - 1
 x <- splice(x, "Gold", gold, "GLD")
+
+# Gold before GC=F: LBMA price from GoldPrice.com less GLD's fee
+gc_start <- index(na.omit(gold))[1L]
+csv <- read.csv(gold_csv)
+fix <- xts(csv[[2L]], as.Date(csv[[1L]]))
+stopifnot(!anyNA(fix), all(fix > 0), !anyDuplicated(index(fix)))
+i <- dates < gc_start
+d <- c(max(index(fix)[index(fix) < dates[1L]]), dates[i])
+p <- na.locf(merge(fix, xts(, d)))[d]
+r <- as.vector(coredata(p / lag(p) - 1))[-1L]
+r <- (1 + r) * (1 - 0.0040)^(as.numeric(diff(d)) / 365) - 1
+stopifnot(!anyNA(r))
+x[i, "Gold"] <- r
+cat("Gold : LBMA price", format(dates[1L]), "to", format(max(dates[i])), "\n")
 
 # International Real Estate: FIREX
 x <- splice(x, "International.Real.Estate", returns_on("FIREX"), "RWX")
