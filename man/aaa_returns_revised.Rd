@@ -20,6 +20,9 @@ still reproduce. Rows outside the replaced spans are identical.
 \item{Gold}{From 2000-08-31 until GLD's first return: COMEX gold
 futures (Yahoo's GC=F) less GLD's 0.40\% expense ratio, instead of
 SGGDX, a fund of mostly gold mining stocks.}
+\item{International.Real.Estate}{From 2004-09-10 until RWX's first
+return: Fidelity International Real Estate (FIREX), instead of
+XRFIX, a US REIT closed-end fund.}
 }
 
 \code{data-raw/aaa_returns_revised.R} builds it.

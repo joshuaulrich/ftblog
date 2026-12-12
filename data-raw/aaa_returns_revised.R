@@ -14,6 +14,11 @@
 # ratio. aaa_returns uses SGGDX (First Eagle Gold Fund) there, which is
 # mostly gold mining stocks: about 1.7 times GLD's volatility. SGGDX
 # remains before 2000-08.
+#
+# International Real Estate: from FIREX's first return (2004-09-10) until
+# RWX's first return, Fidelity International Real Estate. aaa_returns
+# uses XRFIX there, the NAV of Cohen & Steers Total Return Realty, a US
+# REIT closed-end fund. XRFIX remains before 2004-09.
 
 library(xts)
 
@@ -51,6 +56,9 @@ splice <- function(x, col, r, next_symbol) {
 gold <- returns_on("GC=F")
 gold <- (1 + gold) * (1 - 0.0040)^(days / 365) - 1
 x <- splice(x, "Gold", gold, "GLD")
+
+# International Real Estate: FIREX
+x <- splice(x, "International.Real.Estate", returns_on("FIREX"), "RWX")
 
 # same checks as inst/tinytest/test-aaa_returns_revised.R
 stopifnot(identical(colnames(x), colnames(e$aaa_returns)),
