@@ -23,6 +23,10 @@ SGGDX, a fund of mostly gold mining stocks.}
 \item{International.Real.Estate}{From 2004-09-10 until RWX's first
 return: Fidelity International Real Estate (FIREX), instead of
 XRFIX, a US REIT closed-end fund.}
+\item{Intermediate.Term.Treasury, Long.Term.Treasury}{Before IEF's
+and TLT's first returns (2002-07-31): constant-maturity par bonds
+of 8.5 and 25 years priced from FRED's Treasury yield curve, with
+roll-down, less the ETFs' 0.15\% fee, instead of VFITX and VUSTX.}
 }
 
 \code{data-raw/aaa_returns_revised.R} builds it.

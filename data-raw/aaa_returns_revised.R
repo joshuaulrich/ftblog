@@ -19,6 +19,15 @@
 # RWX's first return, Fidelity International Real Estate. aaa_returns
 # uses XRFIX there, the NAV of Cohen & Steers Total Return Realty, a US
 # REIT closed-end fund. XRFIX remains before 2004-09.
+#
+# Intermediate and Long Term Treasury: before IEF's and TLT's first
+# returns (2002-07-31), constant-maturity par bonds of 8.5 and 25 years,
+# priced each day from FRED's Treasury constant-maturity yields (linear
+# between the 5, 7, 10, 20 and 30 year points), with roll-down along the
+# curve, less the ETFs' 0.15% a year fee. aaa_returns uses VFITX and
+# VUSTX there, whose shorter durations give them about 0.70 and 0.89
+# times the ETFs' volatility. The maturities match each ETF's volatility
+# on the overlap from 2002-08.
 
 library(xts)
 
@@ -59,6 +68,46 @@ x <- splice(x, "Gold", gold, "GLD")
 
 # International Real Estate: FIREX
 x <- splice(x, "International.Real.Estate", returns_on("FIREX"), "RWX")
+
+# Treasuries: synthetic constant-maturity par bonds from FRED yields
+fred <- function(symbol) {
+    quantmod::getSymbols(symbol, src = "FRED", auto.assign = FALSE)
+}
+curve <- merge(fred("DGS5"), fred("DGS7"), fred("DGS10"), fred("DGS20"),
+               fred("DGS30")) / 100
+# DGS30 wasn't published 2002-02 to 2006-02; use the 20-year yield then
+curve[is.na(curve[, 5L]), 5L] <- curve[is.na(curve[, 5L]), 4L]
+curve <- na.omit(curve)
+points <- c(5, 7, 10, 20, 30)
+
+yield_at <- function(m) {
+    i <- findInterval(m, points)
+    w <- (m - points[i]) / (points[i + 1L] - points[i])
+    curve[, i] * (1 - w) + curve[, i + 1L] * w
+}
+
+# daily total return of a par bond of maturity 'm' on 'dates', less
+# 'fee' a year; FRED's dates that 'dates' lacks are compounded through
+synthetic_bond <- function(m, fee) {
+    y <- yield_at(m)
+    slope <- y - yield_at(m - 1)                  # per year of maturity
+    y0 <- as.numeric(lag(y))
+    y1 <- as.numeric(y)
+    yrs <- c(NA, diff(as.numeric(index(y)))) / 365
+    n <- 2 * m
+    price <- y0 / y1 * (1 - (1 + y1 / 2)^(-n)) + (1 + y1 / 2)^(-n)
+    duration <- (1 - (1 + y0 / 2)^(-n)) / y0
+    rolldown <- duration * as.numeric(lag(slope)) * yrs
+    r <- na.omit(xts(price - 1 + y0 * yrs + rolldown - fee * yrs, index(y)))
+    stopifnot(start(r) < dates[1L])
+    level <- cumprod(1 + r)
+    level <- na.locf(merge(level, xts(, dates)))
+    level <- level[index(level) >= max(index(r)[index(r) < dates[1L]])]
+    r <- level / lag(level) - 1
+    xts(as.vector(coredata(r[dates])), dates)
+}
+x <- splice(x, "Intermediate.Term.Treasury", synthetic_bond(8.5, 0.0015), "IEF")
+x <- splice(x, "Long.Term.Treasury", synthetic_bond(25, 0.0015), "TLT")
 
 # same checks as inst/tinytest/test-aaa_returns_revised.R
 stopifnot(identical(colnames(x), colnames(e$aaa_returns)),
