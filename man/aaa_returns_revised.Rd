@@ -22,8 +22,9 @@ still reproduce. Rows outside the replaced spans are identical.
 until GLD's first return: COMEX gold futures (Yahoo's GC=F). Both
 less GLD's 0.40\% expense ratio, instead of SGGDX, a fund of mostly
 gold mining stocks. Only returns are included, not the prices.}
-\item{International.Real.Estate}{From 2004-09-10 until RWX's first
-return: Fidelity International Real Estate (FIREX), instead of
+\item{International.Real.Estate}{From 1998-09 until 2004-09-09: Third
+Avenue Real Estate Value (TAREX). From 2004-09-10 until RWX's first
+return: Fidelity International Real Estate (FIREX). Both instead of
 XRFIX, a US REIT closed-end fund.}
 \item{Intermediate.Term.Treasury, Long.Term.Treasury}{Before IEF's
 and TLT's first returns (2002-07-31): constant-maturity par bonds

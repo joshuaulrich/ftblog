@@ -14,7 +14,7 @@ gold <- changed("Gold")
 expect_identical(min(gold), as.Date("1996-02-01"))
 expect_true(max(gold) < as.Date("2004-11-19"))
 intl_re <- changed("International.Real.Estate")
-expect_true(min(intl_re) >= as.Date("2004-09-10"))
+expect_true(min(intl_re) >= as.Date("1998-09-01"))
 expect_true(max(intl_re) < as.Date("2006-12-20"))
 for (col in c("Intermediate.Term.Treasury", "Long.Term.Treasury")) {
     expect_true(max(changed(col)) < as.Date("2002-07-31"))

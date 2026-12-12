@@ -24,7 +24,11 @@
 # International Real Estate: from FIREX's first return (2004-09-10) until
 # RWX's first return, Fidelity International Real Estate. aaa_returns
 # uses XRFIX there, the NAV of Cohen & Steers Total Return Realty, a US
-# REIT closed-end fund. XRFIX remains before 2004-09.
+# REIT closed-end fund. Before that, from TAREX's first return
+# (1998-09), Third Avenue Real Estate Value: an active global real estate
+# fund, the only one found with that history that wasn't mostly US REITs
+# (beta 0.46 to US REITs in 1998-2004, vs 0.88 for XRFIX). XRFIX and
+# RRESX remain before 1998-09.
 #
 # Intermediate and Long Term Treasury: before IEF's and TLT's first
 # returns (2002-07-31), constant-maturity par bonds of 8.5 and 25 years,
@@ -92,6 +96,7 @@ cat("Gold : LBMA price", format(dates[1L]), "to", format(max(dates[i])), "\n")
 
 # International Real Estate: FIREX
 x <- splice(x, "International.Real.Estate", returns_on("FIREX"), "RWX")
+x <- splice(x, "International.Real.Estate", returns_on("TAREX"), "FIREX")
 
 # Treasuries: synthetic constant-maturity par bonds from FRED yields
 fred <- function(symbol) {
