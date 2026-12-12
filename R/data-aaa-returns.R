@@ -4,6 +4,24 @@
 #' @keywords data 
 "aaa_returns"
 
+#' Adaptive Asset Allocation Returns, Revised Proxies
+#'
+#' `aaa_returns` with some pre-ETF proxies replaced by series that track
+#' each ETF more closely. `aaa_returns` is unchanged so the blog posts
+#' still reproduce. Rows outside the replaced spans are identical.
+#'
+#' \describe{
+#'   \item{Gold}{From 2000-08-31 until GLD's first return: COMEX gold
+#'     futures (Yahoo's GC=F) less GLD's 0.40% expense ratio, instead of
+#'     SGGDX, a fund of mostly gold mining stocks.}
+#' }
+#'
+#' `data-raw/aaa_returns_revised.R` builds it.
+#'
+#' @docType data
+#' @keywords data
+"aaa_returns_revised"
+
 .aaa_asset_table <- read.csv(text = "ETF,ETF Start,Fund,Fund Start
     Cash,                      SGOV, 2020-05,   BIL, 2007-05
     US Equity,                  VTI, 2001-05, VTSMX, 1992-04
