@@ -148,16 +148,21 @@ function(returns,
 #'   }
 #' }
 #'
-#' The `scale_exposure` argument controls the portfolio exposure when fewer
-#' than `n_assets` assets meet the `momo_type` criteria. When `FALSE` (the
-#' default), the qualifying assets are fully invested, and the portfolio is
-#' not invested when fewer than 2 assets qualify (1 if `n_assets = 1`).
-#' When `TRUE`, each of the `n_assets` positions is `1 / n_assets` of the
-#' portfolio. The weights of the `k` qualifying assets are multiplied by
-#' `k / n_assets`, so a single qualifying asset is held at `1 / n_assets`.
-#' The remaining weight is not invested. `scale_exposure` has no effect
-#' when `n_assets` assets qualify, which is always the case for
-#' `momo_type = "relative"` when `returns` has at least `n_assets` columns.
+#' The `scale_exposure` argument controls how much of the portfolio is
+#' invested when fewer than `n_assets` assets meet the `momo_type` criteria.
+#' When `FALSE` (the default), the portfolio stays fully invested in the
+#' qualifying assets, or holds nothing when fewer than 2 qualify (1 if
+#' `n_assets = 1`). Use `TRUE` to invest less when few assets qualify. The
+#' weights of the `k` qualifying assets are multiplied by `k / n_assets`,
+#' and the rest is not invested. For example, the portfolio is 60% invested
+#' when 3 assets qualify and `n_assets = 5`. Each position is then
+#' `1 / n_assets` in `portf_return_momo()`, but position sizes differ in the
+#' other functions. `scale_exposure` has no effect when `n_assets` assets
+#' qualify, which is always the case for `momo_type = "relative"` when
+#' `returns` has at least `n_assets` columns.
+#'
+#' `portf_return_momo()` always behaved like `scale_exposure = TRUE` before
+#' the argument was added in December 2026.
 #'
 #' The `cash` argument is the name of the column in `returns` that contains
 #' cash (risk-free) returns. That column is not one of the assets the

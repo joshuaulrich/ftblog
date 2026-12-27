@@ -131,16 +131,21 @@ of mean daily return to its standard deviation over the past
 }
 }
 
-The \code{scale_exposure} argument controls the portfolio exposure when fewer
-than \code{n_assets} assets meet the \code{momo_type} criteria. When \code{FALSE} (the
-default), the qualifying assets are fully invested, and the portfolio is
-not invested when fewer than 2 assets qualify (1 if \code{n_assets = 1}).
-When \code{TRUE}, each of the \code{n_assets} positions is \code{1 / n_assets} of the
-portfolio. The weights of the \code{k} qualifying assets are multiplied by
-\code{k / n_assets}, so a single qualifying asset is held at \code{1 / n_assets}.
-The remaining weight is not invested. \code{scale_exposure} has no effect
-when \code{n_assets} assets qualify, which is always the case for
-\code{momo_type = "relative"} when \code{returns} has at least \code{n_assets} columns.
+The \code{scale_exposure} argument controls how much of the portfolio is
+invested when fewer than \code{n_assets} assets meet the \code{momo_type} criteria.
+When \code{FALSE} (the default), the portfolio stays fully invested in the
+qualifying assets, or holds nothing when fewer than 2 qualify (1 if
+\code{n_assets = 1}). Use \code{TRUE} to invest less when few assets qualify. The
+weights of the \code{k} qualifying assets are multiplied by \code{k / n_assets},
+and the rest is not invested. For example, the portfolio is 60\% invested
+when 3 assets qualify and \code{n_assets = 5}. Each position is then
+\code{1 / n_assets} in \code{portf_return_momo()}, but position sizes differ in the
+other functions. \code{scale_exposure} has no effect when \code{n_assets} assets
+qualify, which is always the case for \code{momo_type = "relative"} when
+\code{returns} has at least \code{n_assets} columns.
+
+\code{portf_return_momo()} always behaved like \code{scale_exposure = TRUE} before
+the argument was added in December 2026.
 
 The \code{cash} argument is the name of the column in \code{returns} that contains
 cash (risk-free) returns. That column is not one of the assets the
