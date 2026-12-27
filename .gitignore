@@ -33,3 +33,12 @@ vignettes/*.pdf
 0*.patch
 *.bak
 *.orig
+
+# private: project docs and research outputs
+.claude/*
+!.claude/specification.md
+!.claude/decisions.md
+!.claude/current_state.md
+/*.csv
+/*.out
+/*.rds

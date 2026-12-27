@@ -15,3 +15,7 @@ LICENSE
 Makefile
 ^\.sw*$
 ^data-raw$
+^\.claude$
+^[^/]*\.csv$
+^[^/]*\.out$
+^[^/]*\.rds$
