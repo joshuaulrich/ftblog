@@ -225,3 +225,107 @@ Fixes to arguably wrong ftblog behavior may break backward compatibility:
 revise the post, link a PDF of the original, and give an `install_github()`
 pinned to the commit that reproduces it. Extensions keep benchmarks that
 preserve the posts' published results.
+
+---
+
+## D-0008 2026-12-27 — Proposed pipeline design
+
+URL: https://claude.ai/code/project/chan_01EqoqpyXARdEQkeSwR3wLzD?thread=cmsg_01EqoqpyXARdEQkeSwR3wLzD66y85XLTPoSUi22mSzsCJu
+
+### Decision
+
+The design behind D-0004, written out so that it can be read with the other
+decisions. Josh hasn't confirmed it.
+
+1. **`momo_type = "sharpe"` stays.**
+2. **No decision on the pipeline's functions; the design below is a proposal.**
+
+### 1. `momo_type = "sharpe"` stays
+
+It is a public option, so removing it could break code outside the package. A
+pipeline has to support it, which is the only reason the design has
+`trailing_sharpe()`.
+
+### 2. No decision on the pipeline's functions; the design below is a proposal
+
+#### Context
+
+D-0004 adopted a pipeline of small functions on plain values, but its design
+text could not be read when that entry was written. It was recovered later.
+Claude drafted the design with Josh's input. Josh chose the names
+`asset_returns` and `risk_free` and had a `skip` argument removed. None of these
+functions exist yet. The compatibility notes in `current_state.md` cover where
+the design doesn't fit the current code.
+
+#### Proposed design
+
+The steps run in this order, each taking and returning plain values:
+`asset_returns()`, a score, `top_n_above()`, `weight_assets()`,
+`add_risk_free()`, `portf_return()`.
+
+- **`asset_returns(assets, risk_free)`** validates once: identical index, and
+  `risk_free` has one column. It warns about any asset column that looks like
+  cash (annualized volatility below 1%). Returns a plain
+  `list(assets = <xts>, risk_free = <1-column xts>)`.
+- **`month_ends(x)`** returns the last index value of each month of `x$assets`.
+- **`trailing_return(x, n_days, dates = month_ends(x), excess = FALSE)`** and
+  **`trailing_sharpe()`**, with the same arguments, return an xts with a row per
+  date and a column per asset: total return, or mean over standard deviation of
+  daily returns, over the `n_days + 1` rows ending at each date. `excess = TRUE`
+  subtracts the risk-free total return over the same rows; the Sharpe version
+  uses daily excess returns instead. Dates without enough history are `NA`, so
+  no `skip` argument is needed.
+- **`top_n_above(score, n, threshold = -Inf, min_n = 1L)`** returns a logical xts
+  of the same shape: per row, the top `n` scores above `threshold`, or none if
+  fewer than `min_n` qualify. `threshold` is a scalar or one value per row. `NA`
+  score rows give `NA` rows.
+- **`weight_assets(x, held, n_days, wts_fun)`** calls `wts_fun` on the held
+  columns of the window ending at each date. One held asset gets weight 1
+  without calling `wts_fun`; none held gives all zeros.
+- **`scale_exposure(weights, held, n)`** multiplies each row by `k / n`, where `k`
+  is the number held in that row of `held`. It isn't counted from the weights,
+  since an optimizer can give a held asset zero weight.
+- **`add_risk_free(weights)`** appends a `risk_free` column, 1 less the row sum.
+- **`portf_return(x, weights, lag = 1L)`** returns daily portfolio returns. Each
+  weight row takes effect `lag` rows after its date and is held until the next
+  row. Columns are matched by name against `x$assets` and `risk_free`. It stops
+  if a row doesn't sum to 1, within a tolerance. Later drift and cost arguments
+  go here and nowhere else.
+- **`portf_wts_equal_risk(returns)`**, **`portf_wts_min_var(returns)`** and
+  **`portf_wts_efficient(returns)`** take only the window; `weight_assets()` sets
+  its length.
+
+The model parameters (`n`, `n_days`, `wts_fun`) have no defaults in the new
+functions, because a default hides a choice.
+
+The current options map onto it:
+
+| `momo_type` | Score | Threshold |
+|---|---|---|
+| `"relative"` | `trailing_return()` | `-Inf` |
+| `"positive"` | `trailing_return()` | 0 |
+| `"above average"` | `trailing_return()` | the row mean of the score |
+| `"sharpe"` | `trailing_sharpe()` | 0 |
+
+`scale_exposure = FALSE` is `min_n = min(2, n)`. `TRUE` is `min_n = 1` followed by
+`scale_exposure()`.
+
+#### Implications
+
+As proposed, the `portf_return_*()` functions stay as thin wrappers with their
+current signatures, defaults, output and attributes, so the blog posts still reproduce.
+Behavior that is arguably wrong can be fixed outright and the posts revised, but
+new functionality must not change existing results.
+
+#### Open questions
+
+Whether to build it as described. The commit sequence is also only suggested:
+pin the wrappers' current
+output in tests; add the new functions with their own tests; rebuild the
+wrappers on them with the existing tests unchanged; simplify the
+`portf_wts_*()` signatures.
+
+#### Cross-references
+
+- D-0004: adopted the direction; this entry describes a proposed design for it.
+- D-0002 and D-0003: the exposure, cash and delay behavior to preserve.

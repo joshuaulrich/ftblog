@@ -29,7 +29,7 @@ chats.
 | `momo_type` | four choices, `match.arg()` up front | matches (D-0001) |
 | Exposure | `scale_exposure`, `.momo_weights()` without `min_assets` | matches (D-0002); replaced the 1/n_assets quirk |
 | Cash, delay | `cash`, `exec_delay` | matches (D-0003) |
-| Pipeline of plain-value functions | functions still take and return xts, with `weights` attributes | intended (D-0004); see `pipeline-design.md` |
+| Pipeline of plain-value functions | functions still take and return xts, with `weights` attributes | intended (D-0004); proposed design in D-0008 |
 | `.create_aaa_returns()` | still in the package, truncates at "/2023" | moving it is unconfirmed |
 | Blog posts pinned | no tag; neither AAA post pins a commit (read 2026-12-26) | policy says to pin when behavior changes (D-0007) |
 
@@ -50,8 +50,8 @@ chats.
 
 ## Pipeline compatibility review
 
-The complete second paste in 9d8d820c is in `pipeline-design.md` (D-0004).
-The suggested four commits still need confirmation. At d1d1416:
+The proposed design is in D-0008. The design and its suggested four commits still
+need confirmation. At d1d1416:
 
 - Keep the inclusive score window of n_days + 1 rows. Optimizers use
   last(..., n_days_vol) within that window. Equal-weight momentum has no
@@ -63,9 +63,8 @@ The suggested four commits still need confirmation. At d1d1416:
   covers delay and scaling. Add a pipeline equivalence case.
 - The cash warning already uses 1% annualized volatility. DTB3 already
   compounds over calendar gaps in .tbill_returns(). The old fix is obsolete.
-- A downstream [redacted] calls .split_cash(), .momo_weights(),
-  .month_end_weights() and .weights_to_return() directly. Coordinate its
-  migration before retiring those helpers.
+- Check for outside callers of .split_cash(), .momo_weights(),
+  .month_end_weights() and .weights_to_return() before retiring them.
 
 The exported aaa-todo memory also mentions a Sharpe test warning, the
 e29b42c message, four measurement scripts and a possible cash-before-NA-drop
@@ -127,7 +126,7 @@ None of these is a decision. Where the unmerged commits are is in
 
 ## Deferred Items
 
-*As of D-0007. The as-of line names the newest `decisions.md` entry.*
+*As of D-0008. The as-of line names the newest `decisions.md` entry.*
 
 - **Zero-volatility cash in the Sharpe ranking.** Was parked until the cash
   work; `cash` now removes the named column, and a cash-like column left in

@@ -90,12 +90,12 @@ RWX. Treasuries use synthetic par bonds before IEF and TLT.
 
 ### I.3 Direction and policy
 
-**Pipeline refactor.** Refactor into a pipeline of small functions on plain values. See `pipeline-design.md`
-for the recovered signatures. Separate risky assets from cash, score at
+**Pipeline refactor.** Refactor into a pipeline of small functions on plain values. D-0008
+proposes the signatures, not yet confirmed. Separate risky assets from cash, score at
 month ends, select holdings, weight them and credit residual cash. Preserve
 wrapper defaults, results and attributes. Keep model choices explicit in
 new functions. See `current_state.md` for compatibility gaps.
-`status: not implemented` · *(D-0004)*
+`status: not implemented` · *(D-0004, D-0008)*
 
 **Blog code policy.** A fix to wrong behavior may break backward compatibility: revise the post,
 link a PDF of the original, and give an `install_github()` pinned to the
